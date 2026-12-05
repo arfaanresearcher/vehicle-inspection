@@ -1,12 +1,12 @@
 // Fahas Pro app shell: login, navigation, inspection wizard, manager review, team. Arabic by default, English toggle.
-import * as data from './data.js';
-import { DB, getMe, isDemo, local as LS } from './data.js';
-import { esc, fmt, when, ago, jobNo, isToday, SEC, BY, ST, CHK, inType, itemsFor, secsFor, spec, ev, action, reading, summarize, scoreCol, vinInfo, newId, itName, secName, stLabel, chkLabel, unitL, stockUnit } from './checklist.js';
-import { buildReport, buildBlank, deliver } from './pdf.js';
-import { dashHTML } from './dashboard.js';
-import * as inv from './inventory.js';
-import { BRAND } from './config.js';
-import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js';
+import * as data from './data.js?v=202612052132';
+import { DB, getMe, isDemo, local as LS } from './data.js?v=202612052132';
+import { esc, fmt, when, ago, jobNo, isToday, SEC, BY, ST, CHK, inType, itemsFor, secsFor, spec, ev, action, reading, summarize, scoreCol, vinInfo, newId, itName, secName, stLabel, chkLabel, unitL, stockUnit } from './checklist.js?v=202612052132';
+import { buildReport, buildBlank, deliver } from './pdf.js?v=202612052132';
+import { dashHTML } from './dashboard.js?v=202612052132';
+import * as inv from './inventory.js?v=202612052132';
+import { BRAND } from './config.js?v=202612052132';
+import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js?v=202612052132';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const toast = m => { const el = $('#toast'); el.textContent = m; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 3000); };

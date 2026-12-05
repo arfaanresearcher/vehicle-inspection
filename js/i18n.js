@@ -1,5 +1,5 @@
 // Language: Arabic (default) and English. t('English text', {vars}) returns the current language.
-import { AR } from './strings-ar.js';
+import { AR } from './strings-ar.js?v=202612052132';
 
 let LANG = 'ar';
 try { LANG = localStorage.getItem('fp_lang') || 'ar'; } catch (e) { }

@@ -53,6 +53,10 @@ The live site uses the free **Firebase** project `fahas-pro` for logins and the 
    On Cloudflare, set the record to **DNS only** (grey cloud) until GitHub has issued the certificate.
 4. Wait for the DNS check to pass in **Settings → Pages**, usually 10 minutes to a few hours. Then tick **Enforce HTTPS**.
 
+## Publishing an update
+
+Run `./bump-version.sh` before each push. It adds a new version tag to every style and script link, so phones never mix old cached files with new ones.
+
 ## Customise
 
 - **Checklist items and specs:** `js/checklist.js`. Each item has its new value, its limit and its unit. Check these against OEM data.

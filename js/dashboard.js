@@ -1,7 +1,7 @@
 // Manager dashboard: live progress of every inspection, approvals queue, technicians, low stock.
-import { DB } from './data.js';
-import { esc, summarize, isToday, ago, scoreCol, stockUnit } from './checklist.js';
-import { t, lang } from './i18n.js';
+import { DB } from './data.js?v=202612052132';
+import { esc, summarize, isToday, ago, scoreCol, stockUnit } from './checklist.js?v=202612052132';
+import { t, lang } from './i18n.js?v=202612052132';
 
 export function dashHTML(c) {
   const L = Object.values(DB.insp), st = x => c.statusOf(x);

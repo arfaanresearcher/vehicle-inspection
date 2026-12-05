@@ -1,7 +1,7 @@
 // Data layer: Google Firebase (Auth + Firestore) when configured, otherwise a demo store in this browser.
-import { FIREBASE_CONFIG } from './config.js';
-import { newId } from './checklist.js';
-import { lang } from './i18n.js';
+import { FIREBASE_CONFIG } from './config.js?v=202612052132';
+import { newId } from './checklist.js?v=202612052132';
+import { lang } from './i18n.js?v=202612052132';
 
 export const DB = { insp: {}, appr: {}, profiles: {}, parts: {}, suppliers: {}, pos: {}, moves: [], settings: { workshop: 'Fahas Pro Workshop', phone: '', cur: 'AED' } };
 export const PH = {};
