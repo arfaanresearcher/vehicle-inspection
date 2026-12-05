@@ -1,15 +1,16 @@
-// Data layer: Supabase when configured, otherwise a demo store in this browser.
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+// Data layer: Google Firebase (Auth + Firestore) when configured, otherwise a demo store in this browser.
+import { FIREBASE_CONFIG } from './config.js';
 import { newId } from './checklist.js';
 import { lang } from './i18n.js';
 
 export const DB = { insp: {}, appr: {}, profiles: {}, parts: {}, suppliers: {}, pos: {}, moves: [], settings: { workshop: 'Fahas Pro Workshop', phone: '', cur: 'AED' } };
 export const PH = {};
-let sb = null, me = null;
-const subs = [];
+let fb = null, auth = null, fs = null, me = null;
+const subs = [], unsubs = [];
 export const onChange = f => subs.push(f);
-const emit = () => subs.forEach(f => f());
-export const isDemo = () => !sb;
+let et = null;
+const emit = () => { clearTimeout(et); et = setTimeout(() => subs.forEach(f => f()), 60); };
+export const isDemo = () => !fs;
 export const getMe = () => me;
 
 const LS = {
@@ -18,68 +19,80 @@ const LS = {
   del(k) { try { localStorage.removeItem(k); } catch (e) { } },
 };
 export const local = LS;
-const ts = v => v ? Date.parse(v) : null;
-const iso = v => v ? new Date(v).toISOString() : null;
-const num = v => v == null ? 0 : +v;
-
-/* ---------- row mapping ---------- */
-const M = {
-  inspections: [r => ({ id: r.id, rev: r.rev, type: r.type, status: r.status, progress: r.progress || 0, step: r.step_name, vehicle: r.vehicle || {}, owner: r.owner || {}, items: r.items || {}, notes: r.notes || '', photoIds: r.photo_ids || [], techId: r.tech_id, createdAt: ts(r.created_at), submittedAt: ts(r.submitted_at), updatedAt: ts(r.updated_at) }), 'insp', 'id'],
-  approvals: [r => ({ id: r.inspection_id, rev: r.rev, decision: r.decision, comment: r.comment || '', est: r.est || {}, parts: r.parts || [], by: r.decided_by, at: ts(r.decided_at), completedAt: ts(r.completed_at) }), 'appr', 'inspection_id'],
-  profiles: [r => ({ id: r.id, name: r.full_name || r.email || 'User', email: r.email, role: r.role }), 'profiles', 'id'],
-  parts: [r => ({ id: r.id, sku: r.sku || '', name: r.name, category: r.category, unit: r.unit || 'pc', qty: num(r.qty), reserved: num(r.reserved), min: num(r.min_qty), defQty: num(r.default_qty) || 1, cost: num(r.cost), price: num(r.price), supplierId: r.supplier_id, links: r.links || [], location: r.location || '' }), 'parts', 'id'],
-  suppliers: [r => ({ id: r.id, name: r.name, contact: r.contact || '', phone: r.phone || '', email: r.email || '' }), 'suppliers', 'id'],
-  purchase_orders: [r => ({ id: r.id, ref: r.ref || '', supplierId: r.supplier_id, status: r.status, lines: r.lines || [], createdAt: ts(r.created_at), receivedAt: ts(r.received_at) }), 'pos', 'id'],
+const clean = o => JSON.parse(JSON.stringify(o)); // Firestore rejects undefined values
+const col = n => fs.collection(n);
+const friendly = e => {
+  const c = (e && e.code) || '';
+  const ar = lang() === 'ar';
+  const M = {
+    'auth/invalid-credential': ['Wrong email or password.', 'البريد أو كلمة المرور غير صحيحة.'],
+    'auth/wrong-password': ['Wrong email or password.', 'البريد أو كلمة المرور غير صحيحة.'],
+    'auth/user-not-found': ['No account with this email.', 'لا يوجد حساب بهذا البريد.'],
+    'auth/email-already-in-use': ['An account with this email already exists. Sign in instead.', 'يوجد حساب بهذا البريد. سجّل الدخول.'],
+    'auth/weak-password': ['Password needs at least 6 characters.', 'كلمة المرور يجب أن تكون 6 أحرف على الأقل.'],
+    'auth/invalid-email': ['That email address is not valid.', 'البريد الإلكتروني غير صالح.'],
+    'auth/too-many-requests': ['Too many attempts. Wait a minute and try again.', 'محاولات كثيرة. انتظر دقيقة ثم حاول.'],
+    'auth/requires-recent-login': ['Sign out and in again, then change the password.', 'سجّل الخروج ثم الدخول مرة أخرى، ثم غيّر كلمة المرور.'],
+    'permission-denied': ['You do not have permission for this.', 'ليس لديك صلاحية لهذا الإجراء.'],
+  };
+  const m = M[c]; const err = new Error(m ? m[ar ? 1 : 0] : (e && e.message) || 'Error'); err.code = c; return err;
 };
-const toInsp = x => ({ id: x.id, rev: x.rev || 0, type: x.type, status: x.status, progress: x.progress || 0, step_name: x.step || null, vehicle: x.vehicle, owner: x.owner, items: x.items, notes: x.notes || '', photo_ids: x.photoIds || [], tech_id: x.techId, created_at: iso(x.createdAt), submitted_at: iso(x.submittedAt), updated_at: new Date().toISOString() });
-const toPart = p => ({ id: p.id, sku: p.sku, name: p.name, category: p.category, unit: p.unit, min_qty: +p.min || 0, default_qty: +p.defQty || 1, cost: +p.cost || 0, price: +p.price || 0, supplier_id: p.supplierId || null, links: p.links || [], location: p.location || '' });
+const wrap = fn => async (...a) => { try { return await fn(...a); } catch (e) { throw friendly(e); } };
 
 /* ---------- auth ---------- */
 export async function init() {
-  if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-  return !sb ? 'demo' : 'supabase';
+  if (FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey && window.firebase) {
+    fb = window.firebase.apps.length ? window.firebase.app() : window.firebase.initializeApp(FIREBASE_CONFIG);
+    auth = fb.auth(); fs = fb.firestore();
+    try { fs.enablePersistence({ synchronizeTabs: true }).catch(() => { }); } catch (e) { }
+  }
+  return fs ? 'firebase' : 'demo';
 }
 async function loadMe(u) {
-  const { data } = await sb.from('profiles').select('*').eq('id', u.id).maybeSingle();
-  me = { id: u.id, email: u.email, name: (data && data.full_name) || u.email.split('@')[0], role: (data && data.role) || 'technician' };
+  const ref = col('users').doc(u.uid);
+  let s = await ref.get();
+  if (!s.exists) { await bootstrapUser(u, u.displayName || ''); s = await ref.get(); }
+  const d = s.data() || {};
+  me = { id: u.uid, email: u.email, name: d.name || u.displayName || u.email.split('@')[0], role: d.role || 'technician' };
   return me;
 }
+async function bootstrapUser(u, name) {
+  const boot = await col('meta').doc('bootstrap').get().catch(() => null);
+  const base = { name: name || u.email.split('@')[0], email: u.email, createdAt: Date.now() };
+  if (boot && !boot.exists) {
+    const b = fs.batch();
+    b.set(col('users').doc(u.uid), { ...base, role: 'manager' });
+    b.set(col('meta').doc('bootstrap'), { by: u.uid, at: Date.now() });
+    try { await b.commit(); return; } catch (e) { /* someone else became manager first */ }
+  }
+  await col('users').doc(u.uid).set({ ...base, role: 'technician' });
+}
 export async function session() {
-  if (!sb) { me = LS.get('fp_demo_user', null); return me; }
-  const { data } = await sb.auth.getSession();
-  return data.session ? loadMe(data.session.user) : null;
+  if (!fs) { me = LS.get('fp_demo_user', null); return me; }
+  const u = await new Promise(res => { const off = auth.onAuthStateChanged(x => { off(); res(x); }); });
+  return u ? loadMe(u) : null;
 }
-export async function signIn(email, pw) {
-  if (!sb) { me = { id: 'demo-user', email, name: email.split('@')[0] || 'Demo', role: 'manager' }; LS.set('fp_demo_user', me); return me; }
-  const { data, error } = await sb.auth.signInWithPassword({ email, password: pw });
-  if (error) throw error; return loadMe(data.user);
-}
-export async function signUp(email, pw, name) {
-  if (!sb) return signIn(email, pw);
-  const { data, error } = await sb.auth.signUp({ email, password: pw, options: { data: { full_name: name }, emailRedirectTo: location.href.split('#')[0] } });
-  if (error) throw error;
-  return data.session ? loadMe(data.user) : null; // null = check your email to confirm
-}
-export async function resetPw(email) { if (sb) { const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.href.split('#')[0] }); if (error) throw error; } }
-export async function updatePw(pw) { if (!sb) return; const { error } = await sb.auth.updateUser({ password: pw }); if (error) throw error; }
-export async function signOut() { if (sb) await sb.auth.signOut(); LS.del('fp_demo_user'); me = null; }
-export function setDemoRole(role) { if (me && !sb) { me.role = role; LS.set('fp_demo_user', me); DB.profiles[me.id] = { id: me.id, name: me.name, role }; } }
+export const signIn = wrap(async (email, pw) => {
+  if (!fs) { me = { id: 'demo-user', email, name: email.split('@')[0] || 'Demo', role: 'manager' }; LS.set('fp_demo_user', me); return me; }
+  const r = await auth.signInWithEmailAndPassword(email, pw); return loadMe(r.user);
+});
+export const signUp = wrap(async (email, pw, name) => {
+  if (!fs) return signIn(email, pw);
+  const r = await auth.createUserWithEmailAndPassword(email, pw);
+  if (name) await r.user.updateProfile({ displayName: name }).catch(() => { });
+  await bootstrapUser(r.user, name);
+  return loadMe(r.user);
+});
+export const resetPw = wrap(async email => { if (fs) await auth.sendPasswordResetEmail(email); });
+export const updatePw = wrap(async pw => { if (fs) await auth.currentUser.updatePassword(pw); });
+export async function signOut() { unsubs.splice(0).forEach(f => f()); if (fs) await auth.signOut(); LS.del('fp_demo_user'); me = null; }
+export function setDemoRole(role) { if (me && !fs) { me.role = role; LS.set('fp_demo_user', me); DB.profiles[me.id] = { id: me.id, name: me.name, role }; } }
 
 /* ---------- loading & live updates ---------- */
 const saveDemo = () => { const { insp, appr, parts, suppliers, pos, moves, settings } = DB; LS.set('fp_db', { insp, appr, parts, suppliers, pos, moves, settings }); };
-async function refetch(t) {
-  if (t === 'settings') { const { data } = await sb.from('settings').select('*').eq('id', 1).maybeSingle(); if (data) DB.settings = { workshop: data.workshop, phone: data.phone, cur: data.cur }; return; }
-  if (t === 'stock_moves') { const { data } = await sb.from('stock_moves').select('*').order('at', { ascending: false }).limit(200); DB.moves = (data || []).map(r => ({ id: r.id, partId: r.part_id, qty: num(r.qty), kind: r.kind, ref: r.ref, by: r.by, at: ts(r.at) })); return; }
-  const m = M[t]; if (!m) return;
-  let q = sb.from(t).select('*');
-  if (t === 'inspections') q = q.order('updated_at', { ascending: false }).limit(500);
-  const { data, error } = await q; if (error) return;
-  DB[m[1]] = Object.fromEntries((data || []).map(r => { const o = m[0](r); return [o.id, o]; }));
-}
-const pending = new Set(); let pt = null;
-function queue(t) { pending.add(t); clearTimeout(pt); pt = setTimeout(async () => { const ts2 = [...pending]; pending.clear(); await Promise.all(ts2.map(refetch)); emit(); }, 250); }
+const toMap = s => Object.fromEntries(s.docs.map(d => [d.id, { ...d.data(), id: d.id }]));
 export async function start() {
-  if (!sb) {
+  if (!fs) {
     const saved = LS.get('fp_db', null);
     Object.assign(DB, saved || seed());
     Object.assign(PH, LS.get('fp_ph', {}));
@@ -87,84 +100,130 @@ export async function start() {
     if (!saved) saveDemo();
     emit(); return;
   }
-  await Promise.all(['inspections', 'approvals', 'profiles', 'parts', 'suppliers', 'purchase_orders', 'stock_moves', 'settings'].map(refetch));
-  sb.channel('fahas-live').on('postgres_changes', { event: '*', schema: 'public' }, p => queue(p.table)).subscribe();
+  unsubs.splice(0).forEach(f => f());
+  const mgr = me.role === 'manager';
+  const L = (q, fn) => new Promise(res => { let first = true; unsubs.push(q.onSnapshot(s => { fn(s); emit(); if (first) { first = false; res(); } }, () => { if (first) { first = false; res(); } })); });
+  await Promise.all([
+    L(mgr ? col('inspections') : col('inspections').where('techId', '==', me.id), s => { DB.insp = toMap(s); }),
+    L(mgr ? col('approvals') : col('approvals').where('techId', '==', me.id), s => { DB.appr = toMap(s); }),
+    L(col('users'), s => { DB.profiles = Object.fromEntries(s.docs.map(d => [d.id, { id: d.id, name: d.data().name || d.data().email, email: d.data().email, role: d.data().role }])); }),
+    L(col('parts'), s => { DB.parts = toMap(s); }),
+    L(col('suppliers'), s => { DB.suppliers = toMap(s); }),
+    L(col('pos'), s => { DB.pos = toMap(s); }),
+    L(col('moves').orderBy('at', 'desc').limit(200), s => { DB.moves = s.docs.map(d => ({ ...d.data(), id: d.id })); }),
+    L(col('settings').doc('main'), s => { if (s.exists) DB.settings = { ...DB.settings, ...s.data() }; }),
+  ]);
   emit();
 }
 
 /* ---------- inspections ---------- */
 export async function syncDraft(x) {
-  if (!sb) { DB.insp[x.id] = { ...x, updatedAt: Date.now() }; saveDemo(); return; }
-  await sb.from('inspections').upsert(toInsp(x));
+  if (!fs) { DB.insp[x.id] = { ...x, updatedAt: Date.now() }; saveDemo(); return; }
+  await col('inspections').doc(x.id).set(clean({ ...x, updatedAt: Date.now() }));
 }
-export async function saveInspection(x, photos) {
-  if (!sb) {
+export const saveInspection = wrap(async (x, photos) => {
+  if (!fs) {
     DB.insp[x.id] = { ...x, updatedAt: Date.now() };
     Object.entries(photos || {}).forEach(([k, d]) => PH[x.id + '__' + k] = d);
     saveDemo(); LS.set('fp_ph', PH); emit(); return;
   }
-  const { error } = await sb.from('inspections').upsert(toInsp(x)); if (error) throw error;
-  const rows = Object.entries(photos || {}).map(([k, d]) => ({ key: x.id + '__' + k, inspection_id: x.id, data: d }));
-  if (rows.length) { const r = await sb.from('photos').upsert(rows); if (r.error) throw r.error; }
-  DB.insp[x.id] = { ...x, updatedAt: Date.now() }; emit();
-}
+  for (const [k, d] of Object.entries(photos || {})) { await col('photos').doc(x.id + '__' + k).set({ inspectionId: x.id, techId: x.techId, data: d }); PH[x.id + '__' + k] = d; }
+  await col('inspections').doc(x.id).set(clean({ ...x, updatedAt: Date.now() }));
+});
 export async function getPhoto(key) {
-  if (key in PH) return PH[key]; if (!sb) return null;
-  const { data } = await sb.from('photos').select('data').eq('key', key).maybeSingle();
-  PH[key] = data ? data.data : null; return PH[key];
+  if (key in PH) return PH[key]; if (!fs) return null;
+  try { const s = await col('photos').doc(key).get(); PH[key] = s.exists ? s.data().data : null; } catch (e) { PH[key] = null; }
+  return PH[key];
 }
-export async function decide(id, rev, decision, comment, est, parts) {
-  if (sb) { const { error } = await sb.rpc('decide_inspection', { p_id: id, p_rev: rev, p_decision: decision, p_comment: comment, p_est: est, p_parts: parts }); if (error) throw error; await Promise.all(['approvals', 'parts', 'stock_moves'].map(refetch)); emit(); return; }
+const move = (tx, partId, qty, kind, ref) => tx.set(col('moves').doc(), { partId, qty, kind, ref: ref || '', by: me.id, at: Date.now() });
+export const decide = wrap(async (id, rev, decision, comment, est, parts) => {
+  if (fs) {
+    await fs.runTransaction(async tx => {
+      const aRef = col('approvals').doc(id), a = await tx.get(aRef);
+      if (a.exists && a.data().decision === 'approved') throw new Error(lang() === 'ar' ? 'هذا الفحص معتمد بالفعل' : 'This inspection is already approved');
+      const insp = DB.insp[id] || {};
+      const pRefs = decision === 'approved' ? parts.map(l => col('parts').doc(l.part_id)) : [];
+      const pSnaps = []; for (const r of pRefs) pSnaps.push(await tx.get(r));
+      tx.set(aRef, clean({ id, rev, decision, comment, est, parts: decision === 'approved' ? parts : [], by: me.id, at: Date.now(), completedAt: null, techId: insp.techId || null }));
+      pSnaps.forEach((s, i) => { if (!s.exists) return; const l = parts[i]; tx.update(pRefs[i], { reserved: (+s.data().reserved || 0) + +l.qty }); move(tx, l.part_id, +l.qty, 'reserve', id); });
+    });
+    return;
+  }
   DB.appr[id] = { id, rev, decision, comment, est, parts: decision === 'approved' ? parts : [], by: me.id, at: Date.now(), completedAt: null };
   if (decision === 'approved') parts.forEach(l => { const p = DB.parts[l.part_id]; if (p) { p.reserved += +l.qty; DB.moves.unshift({ id: newId(), partId: p.id, qty: +l.qty, kind: 'reserve', ref: id, by: me.id, at: Date.now() }); } });
   saveDemo(); emit();
-}
-export async function completeJob(id) {
-  if (sb) { const { error } = await sb.rpc('complete_job', { p_id: id }); if (error) throw error; await Promise.all(['approvals', 'parts', 'stock_moves'].map(refetch)); emit(); return; }
+});
+export const completeJob = wrap(async id => {
+  if (fs) {
+    await fs.runTransaction(async tx => {
+      const aRef = col('approvals').doc(id), a = await tx.get(aRef);
+      if (!a.exists || a.data().decision !== 'approved' || a.data().completedAt) throw new Error(lang() === 'ar' ? 'لا يمكن إنهاء هذه المهمة' : 'This job cannot be completed');
+      const parts = a.data().parts || [], refs = parts.map(l => col('parts').doc(l.part_id)), snaps = [];
+      for (const r of refs) snaps.push(await tx.get(r));
+      snaps.forEach((s, i) => { if (!s.exists) return; const l = parts[i], d = s.data(); tx.update(refs[i], { reserved: Math.max(0, (+d.reserved || 0) - l.qty), qty: (+d.qty || 0) - l.qty }); move(tx, l.part_id, +l.qty, 'out', id); });
+      tx.update(aRef, { completedAt: Date.now() });
+    });
+    return;
+  }
   const a = DB.appr[id]; if (!a || a.completedAt) return;
   a.parts.forEach(l => { const p = DB.parts[l.part_id]; if (p) { p.reserved = Math.max(0, p.reserved - l.qty); p.qty -= +l.qty; DB.moves.unshift({ id: newId(), partId: p.id, qty: +l.qty, kind: 'out', ref: id, by: me.id, at: Date.now() }); } });
   a.completedAt = Date.now(); saveDemo(); emit();
-}
+});
 
 /* ---------- inventory ---------- */
-export async function savePart(p, initialQty) {
-  if (!p.id) p.id = newId();
-  if (sb) { const row = toPart(p); if (initialQty != null) row.qty = +initialQty || 0; const { error } = await sb.from('parts').upsert(row); if (error) throw error; await refetch('parts'); emit(); return p; }
+const partFields = p => clean({ name: p.name, sku: p.sku || '', category: p.category || 'part', unit: p.unit || 'pc', min: +p.min || 0, defQty: +p.defQty || 1, cost: +p.cost || 0, price: +p.price || 0, supplierId: p.supplierId || null, links: p.links || [], location: p.location || '' });
+export const savePart = wrap(async (p, initialQty) => {
+  const isNew = !p.id; if (isNew) p.id = newId();
+  if (fs) {
+    const ref = col('parts').doc(p.id);
+    if (isNew) { const b = fs.batch(); b.set(ref, { ...partFields(p), qty: +initialQty || 0, reserved: 0 }); if (+initialQty) b.set(col('moves').doc(), { partId: p.id, qty: +initialQty, kind: 'adjust', ref: lang() === 'ar' ? 'رصيد افتتاحي' : 'Opening stock', by: me.id, at: Date.now() }); await b.commit(); }
+    else await ref.update(partFields(p));
+    return p;
+  }
   const old = DB.parts[p.id]; DB.parts[p.id] = { ...p, qty: old ? old.qty : (+initialQty || 0), reserved: old ? old.reserved : 0 };
   saveDemo(); emit(); return p;
-}
-export async function deletePart(id) { if (sb) { const { error } = await sb.from('parts').delete().eq('id', id); if (error) throw error; await refetch('parts'); } else { delete DB.parts[id]; saveDemo(); } emit(); }
-export async function adjustStock(id, delta, note) {
-  if (sb) { const { error } = await sb.rpc('adjust_stock', { p_part: id, p_delta: delta, p_note: note }); if (error) throw error; await Promise.all(['parts', 'stock_moves'].map(refetch)); emit(); return; }
+});
+export const deletePart = wrap(async id => { if (fs) await col('parts').doc(id).delete(); else { delete DB.parts[id]; saveDemo(); emit(); } });
+export const adjustStock = wrap(async (id, delta, note) => {
+  if (fs) { await fs.runTransaction(async tx => { const r = col('parts').doc(id), s = await tx.get(r); tx.update(r, { qty: (+s.data().qty || 0) + delta }); move(tx, id, delta, 'adjust', note); }); return; }
   DB.parts[id].qty += delta; DB.moves.unshift({ id: newId(), partId: id, qty: delta, kind: 'adjust', ref: note, by: me.id, at: Date.now() }); saveDemo(); emit();
-}
-export async function saveSupplier(s) {
+});
+export const saveSupplier = wrap(async s => {
   if (!s.id) s.id = newId();
-  if (sb) { const { error } = await sb.from('suppliers').upsert({ id: s.id, name: s.name, contact: s.contact, phone: s.phone, email: s.email }); if (error) throw error; await refetch('suppliers'); }
-  else { DB.suppliers[s.id] = s; saveDemo(); }
-  emit(); return s;
-}
-export async function deleteSupplier(id) { if (sb) { const { error } = await sb.from('suppliers').delete().eq('id', id); if (error) throw error; await refetch('suppliers'); } else { delete DB.suppliers[id]; saveDemo(); } emit(); }
-export async function savePO(po) {
+  if (fs) await col('suppliers').doc(s.id).set(clean({ name: s.name, contact: s.contact || '', phone: s.phone || '', email: s.email || '' }));
+  else { DB.suppliers[s.id] = s; saveDemo(); emit(); }
+  return s;
+});
+export const deleteSupplier = wrap(async id => { if (fs) await col('suppliers').doc(id).delete(); else { delete DB.suppliers[id]; saveDemo(); emit(); } });
+export const savePO = wrap(async po => {
   if (!po.id) po.id = newId();
-  if (sb) { const { error } = await sb.from('purchase_orders').upsert({ id: po.id, ref: po.ref, supplier_id: po.supplierId || null, status: po.status, lines: po.lines }); if (error) throw error; await refetch('purchase_orders'); }
-  else { DB.pos[po.id] = { ...po, createdAt: po.createdAt || Date.now() }; saveDemo(); }
-  emit(); return po;
-}
-export async function deletePO(id) { if (sb) { const { error } = await sb.from('purchase_orders').delete().eq('id', id); if (error) throw error; await refetch('purchase_orders'); } else { delete DB.pos[id]; saveDemo(); } emit(); }
-export async function receivePO(id) {
-  if (sb) { const { error } = await sb.rpc('receive_po', { p_id: id }); if (error) throw error; await Promise.all(['purchase_orders', 'parts', 'stock_moves'].map(refetch)); emit(); return; }
+  const d = clean({ ref: po.ref, supplierId: po.supplierId || null, status: po.status, lines: po.lines, createdAt: po.createdAt || Date.now(), receivedAt: po.receivedAt || null });
+  if (fs) await col('pos').doc(po.id).set(d); else { DB.pos[po.id] = { ...d, id: po.id }; saveDemo(); emit(); }
+  return po;
+});
+export const deletePO = wrap(async id => { if (fs) await col('pos').doc(id).delete(); else { delete DB.pos[id]; saveDemo(); emit(); } });
+export const receivePO = wrap(async id => {
+  if (fs) {
+    await fs.runTransaction(async tx => {
+      const r = col('pos').doc(id), s = await tx.get(r); if (!s.exists || s.data().status === 'received') throw new Error('Already received');
+      const po = s.data(), refs = po.lines.map(l => col('parts').doc(l.part_id)), snaps = [];
+      for (const pr of refs) snaps.push(await tx.get(pr));
+      snaps.forEach((ps, i) => { if (!ps.exists) return; const l = po.lines[i], u = { qty: (+ps.data().qty || 0) + +l.qty }; if (+l.cost) u.cost = +l.cost; tx.update(refs[i], u); move(tx, l.part_id, +l.qty, 'in', po.ref); });
+      tx.update(r, { status: 'received', receivedAt: Date.now() });
+    });
+    return;
+  }
   const po = DB.pos[id]; if (!po || po.status === 'received') return;
   po.lines.forEach(l => { const p = DB.parts[l.part_id]; if (p) { p.qty += +l.qty; if (l.cost) p.cost = +l.cost; DB.moves.unshift({ id: newId(), partId: p.id, qty: +l.qty, kind: 'in', ref: po.ref, by: me.id, at: Date.now() }); } });
   po.status = 'received'; po.receivedAt = Date.now(); saveDemo(); emit();
-}
+});
 
 /* ---------- team & settings ---------- */
-export async function setRole(id, role) { if (!sb) return; const { error } = await sb.from('profiles').update({ role }).eq('id', id); if (error) throw error; await refetch('profiles'); emit(); }
-export async function saveSettings(s) {
-  if (sb) { const { error } = await sb.from('settings').update(s).eq('id', 1); if (error) throw error; }
-  DB.settings = { ...DB.settings, ...s }; if (!sb) saveDemo(); emit();
-}
+export const setRole = wrap(async (id, role) => { if (fs) await col('users').doc(id).update({ role }); });
+export const saveSettings = wrap(async s => {
+  if (fs) await col('settings').doc('main').set(clean(s), { merge: true });
+  DB.settings = { ...DB.settings, ...s }; if (!fs) saveDemo(); emit();
+});
 
 /* ---------- demo sample data ---------- */
 function seed() {

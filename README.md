@@ -6,7 +6,7 @@ Digital vehicle inspections for workshops. Technicians run minor or major checks
 
 - **Front page:** `index.html`
 - **App (after login):** `app.html`
-- **Database setup:** `supabase/schema.sql`
+- **Database rules:** `firestore.rules` (Firebase)
 
 ## What's inside
 
@@ -28,21 +28,17 @@ The owner's PDF report and WhatsApp message use the **report language chosen for
 - Arabic text lives in `js/strings-ar.js`.
 - Checklist names and specs in Arabic are in `js/checklist.js`.
 
-## Run it
+## Accounts and data (Firebase)
 
-The app works straight away in **demo mode**: data stays in your browser and you can switch between the technician and manager views. To make it real for your whole team:
+The live site uses the free **Firebase** project `fahas-pro` for logins and the database. The data is stored in Doha (me-central1). The settings are already filled in `js/config.js`.
 
-1. Create a free project at [supabase.com](https://supabase.com).
-2. In Supabase, open **SQL Editor → New query**, paste the whole of `supabase/schema.sql` and press **Run**.
-3. In **Project Settings → API**, copy the **Project URL** and the **anon public** key into `js/config.js`.
-4. In **Authentication → URL Configuration**, set **Site URL** to `https://fahaspro.inlabsgroup.com/app.html` and add `https://fahaspro.inlabsgroup.com/**` under **Redirect URLs**.
-5. Push the change. **The first person to sign up becomes the manager.** Everyone after joins as a technician, and the manager can change roles in the Team tab.
-
-The anon key is meant to be public. Row-level security in `schema.sql` decides who can read and change what:
-
-- Technicians see their own inspections.
-- Managers see everything.
-- Only managers can approve, change stock or change roles.
+- **The first person to create an account becomes the manager.** Everyone after joins as a technician, and the manager can change roles in the Team tab.
+- **Access rules** live in `firestore.rules`, which is already published to the project:
+  - Technicians see only their own inspections.
+  - Only managers can approve jobs or change stock, suppliers, purchase orders, settings and roles.
+- **Changing the rules:** edit `firestore.rules`, then paste it into Firebase console → Firestore Database → Rules → Publish.
+- **Free plan limits** (Spark, per day): 50,000 reads, 20,000 writes and 1 GiB of storage. That's well beyond a single workshop's needs.
+- **Demo mode:** set `FIREBASE_CONFIG = null` in `js/config.js` to run in demo mode, where data stays in the browser.
 
 ## Publish on GitHub Pages at fahaspro.inlabsgroup.com
 
@@ -65,5 +61,4 @@ The anon key is meant to be public. Row-level security in `schema.sql` decides w
 
 ## Next steps worth adding
 
-- **Automatic owner delivery with no tap:** add a Supabase Edge Function triggered on approval that sends the PDF through the WhatsApp Business API or an email service such as Resend.
-- **Arabic text inside the PDF:** embed an Arabic font in `js/pdf.js`. The built-in PDF fonts are Latin only.
+- **Automatic owner delivery with no tap:** add a Firebase Cloud Function, which needs the pay-as-you-go Blaze plan, to send the PDF through the WhatsApp Business API when a job is approved.

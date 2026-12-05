@@ -1,0 +1,63 @@
+rules_version = '2';
+// Fahas Pro security rules. Paste into Firebase console → Firestore Database → Rules → Publish.
+// Technicians see their own inspections; managers see everything and are the only ones who can
+// approve, change stock, suppliers, purchase orders, settings or roles.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function isMgr() {
+      return signedIn() && exists(/databases/$(db)/documents/users/$(uid()))
+        && get(/databases/$(db)/documents/users/$(uid())).data.role == 'manager';
+    }
+
+    // First person to sign up becomes manager (written together with this marker).
+    match /meta/bootstrap {
+      allow read: if signedIn();
+      allow create: if signedIn() && getAfter(/databases/$(db)/documents/users/$(uid())).data.role == 'manager';
+    }
+
+    match /users/{userId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && uid() == userId && (
+        request.resource.data.role == 'technician' ||
+        (request.resource.data.role == 'manager'
+          && !exists(/databases/$(db)/documents/meta/bootstrap)
+          && existsAfter(/databases/$(db)/documents/meta/bootstrap)));
+      allow update: if isMgr() || (uid() == userId && request.resource.data.role == resource.data.role);
+    }
+
+    match /settings/{doc} {
+      allow read: if signedIn();
+      allow write: if isMgr();
+    }
+
+    match /inspections/{id} {
+      allow read: if isMgr() || (signedIn() && resource.data.techId == uid());
+      allow create: if signedIn() && request.resource.data.techId == uid();
+      allow update: if isMgr() || (signedIn() && resource.data.techId == uid() && request.resource.data.techId == uid());
+      allow delete: if isMgr();
+    }
+
+    match /photos/{key} {
+      allow read: if isMgr() || (signedIn() && resource.data.techId == uid());
+      allow create: if signedIn() && request.resource.data.techId == uid();
+      allow update: if signedIn() && resource.data.techId == uid() && request.resource.data.techId == uid();
+      allow delete: if isMgr();
+    }
+
+    match /approvals/{id} {
+      allow read: if isMgr() || (signedIn() && resource.data.techId == uid());
+      allow write: if isMgr();
+    }
+
+    match /parts/{id}     { allow read: if signedIn(); allow write: if isMgr(); }
+    match /suppliers/{id} { allow read: if signedIn(); allow write: if isMgr(); }
+    match /pos/{id}       { allow read: if signedIn(); allow write: if isMgr(); }
+
+    match /moves/{id} {
+      allow read: if signedIn();
+      allow create: if isMgr();
+    }
+  }
+}

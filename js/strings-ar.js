@@ -83,7 +83,7 @@ export const AR = {
   'Deleted': 'تم الحذف',
   'Deleted item': 'صنف محذوف',
   'Demo mode': 'وضع التجربة',
-  'Demo mode: any email and password works, and you sign in as the manager. Connect Supabase to use real accounts.': 'وضع التجربة: أي بريد وكلمة مرور يعملان وتدخل بصفة مدير. اربط Supabase لاستخدام حسابات حقيقية.',
+  'Demo mode: any email and password works, and you sign in as the manager. Connect Firebase to use real accounts.': 'وضع التجربة: أي بريد وكلمة مرور يعملان وتدخل بصفة مدير. اربط Firebase لاستخدام حسابات حقيقية.',
   'Diesel': 'ديزل',
   'Digital vehicle inspections, approved and delivered.': 'فحص رقمي للمركبات، معتمد ومُسلَّم للعميل.',
   'Draft': 'مسودة',
