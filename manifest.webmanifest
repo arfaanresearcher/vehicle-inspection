@@ -1,0 +1,9 @@
+{
+  "name": "Fahas Pro",
+  "short_name": "Fahas Pro",
+  "start_url": "app.html",
+  "display": "standalone",
+  "background_color": "#0e1116",
+  "theme_color": "#0e1116",
+  "icons": [{ "src": "assets/logo.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
