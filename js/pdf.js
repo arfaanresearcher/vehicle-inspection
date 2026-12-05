@@ -1,8 +1,8 @@
 // PDF reports in English or Arabic (right-to-left), using IBM Plex Sans Arabic for both scripts.
-import { SECTIONS, ST, spec, reading, action, summarize, scoreRgb, itemsFor, secsFor, inType, fmt, when, jobNo, BY, itName, secName, stLabel, unitL } from './checklist.js?v=202612052132';
-import { DB, getPhoto } from './data.js?v=202612052132';
-import { BRAND } from './config.js?v=202612052132';
-import { t } from './i18n.js?v=202612052132';
+import { SECTIONS, ST, spec, reading, action, summarize, scoreRgb, itemsFor, secsFor, inType, fmt, when, jobNo, BY, itName, secName, stLabel, unitL } from './checklist.js?v=202612052151';
+import { DB, getPhoto } from './data.js?v=202612052151';
+import { BRAND } from './config.js?v=202612052151';
+import { t } from './i18n.js?v=202612052151';
 
 let FONT = null;
 async function loadFont() {

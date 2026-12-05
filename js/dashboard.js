@@ -1,7 +1,7 @@
 // Manager dashboard: live progress of every inspection, approvals queue, technicians, low stock.
-import { DB } from './data.js?v=202612052132';
-import { esc, summarize, isToday, ago, scoreCol, stockUnit } from './checklist.js?v=202612052132';
-import { t, lang } from './i18n.js?v=202612052132';
+import { DB } from './data.js?v=202612052151';
+import { esc, summarize, isToday, ago, scoreCol, stockUnit } from './checklist.js?v=202612052151';
+import { t, lang } from './i18n.js?v=202612052151';
 
 export function dashHTML(c) {
   const L = Object.values(DB.insp), st = x => c.statusOf(x);
@@ -13,9 +13,9 @@ export function dashHTML(c) {
   const avg = week.length ? Math.round(week.reduce((s, x) => s + summarize(x).score, 0) / week.length) : '–';
   const low = Object.values(DB.parts).filter(p => p.qty - p.reserved < p.min);
   const techs = {};
-  Object.values(DB.profiles).forEach(p => { techs[p.id] = { id: p.id, prog: 0, sub: 0, sc: [], pend: 0 }; });
+  Object.values(DB.profiles).filter(p => p.status === 'active' && p.role === 'technician').forEach(p => { techs[p.id] = { id: p.id, prog: 0, sub: 0, sc: [], pend: 0 }; });
   L.forEach(x => { const tc = techs[x.techId] || (techs[x.techId] = { id: x.techId, prog: 0, sub: 0, sc: [], pend: 0 }); const s = st(x); if (s === 'progress') tc.prog++; if (s === 'pending') tc.pend++; if (x.submittedAt && isToday(x.submittedAt)) { tc.sub++; tc.sc.push(summarize(x).score); } });
-  const tl = Object.values(techs).filter(tc => tc.prog || tc.sub || tc.pend || (DB.profiles[tc.id] || {}).role === 'technician');
+  const tl = Object.values(techs);
   const h = new Date().getHours(), hi = t(h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening');
   const K = (v, l, go, alert) => `<button class="kpi ${alert ? 'alert' : ''}" ${go ? `data-go="${go}"` : ''}><b>${v}</b><span>${t(l)}</span></button>`;
   return `<div class="top"><div class="wrap"><p>${c.today()}</p><h1>${hi}${lang() === 'ar' ? '،' : ','} ${esc(c.me().name.split(' ')[0])}</h1><p>${t('{a} inspections in progress, {b} waiting for you.', { a: prog.length, b: pend.length })}</p>${c.startBtns()}</div></div>

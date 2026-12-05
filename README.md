@@ -32,7 +32,11 @@ The owner's PDF report and WhatsApp message use the **report language chosen for
 
 The live site uses the free **Firebase** project `fahas-pro` for logins and the database. The data is stored in Doha (me-central1). The settings are already filled in `js/config.js`.
 
-- **The first person to create an account becomes the manager.** Everyone after joins as a technician, and the manager can change roles in the Team tab.
+- **Roles:**
+  - **Admin:** sets up the workshop once, from the "Set up your workshop" screen, and approves everyone.
+  - **Manager:** approves technicians and jobs, and runs inventory.
+  - **Technician:** does inspections.
+- **New registrations:** people pick Technician or Manager when they register and wait as *pending*. The Admin approves managers. Managers or the Admin approve technicians.
 - **Access rules** live in `firestore.rules`, which is already published to the project:
   - Technicians see only their own inspections.
   - Only managers can approve jobs or change stock, suppliers, purchase orders, settings and roles.

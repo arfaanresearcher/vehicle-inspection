@@ -1,62 +1,67 @@
 rules_version = '2';
 // Fahas Pro security rules. Paste into Firebase console → Firestore Database → Rules → Publish.
-// Technicians see their own inspections; managers see everything and are the only ones who can
-// approve, change stock, suppliers, purchase orders, settings or roles.
+// Roles: admin (sets up the workshop, approves everyone), manager (approves technicians and jobs,
+// runs inventory), technician (does inspections). New accounts wait as "pending" until approved.
 service cloud.firestore {
   match /databases/{db}/documents {
     function signedIn() { return request.auth != null; }
     function uid() { return request.auth.uid; }
-    function isMgr() {
-      return signedIn() && exists(/databases/$(db)/documents/users/$(uid()))
-        && get(/databases/$(db)/documents/users/$(uid())).data.role == 'manager';
-    }
+    function meRef() { return /databases/$(db)/documents/users/$(uid()); }
+    function hasMe() { return signedIn() && exists(meRef()); }
+    function active() { return hasMe() && get(meRef()).data.status == 'active'; }
+    function isAdmin() { return active() && get(meRef()).data.role == 'admin'; }
+    function isMgr() { return active() && get(meRef()).data.role in ['manager', 'admin']; }
+    function bootRef() { return /databases/$(db)/documents/meta/bootstrap; }
 
-    // First person to sign up becomes manager (written together with this marker).
+    // Marks that the first admin exists. Readable by anyone so the sign-in page knows whether setup is needed.
     match /meta/bootstrap {
-      allow read: if signedIn();
-      allow create: if signedIn() && getAfter(/databases/$(db)/documents/users/$(uid())).data.role == 'manager';
+      allow read: if true;
+      allow create: if signedIn() && getAfter(meRef()).data.role == 'admin';
     }
 
     match /users/{userId} {
-      allow read: if signedIn();
+      allow read: if (signedIn() && uid() == userId) || active();
       allow create: if signedIn() && uid() == userId && (
-        request.resource.data.role == 'technician' ||
-        (request.resource.data.role == 'manager'
-          && !exists(/databases/$(db)/documents/meta/bootstrap)
-          && existsAfter(/databases/$(db)/documents/meta/bootstrap)));
-      allow update: if isMgr() || (uid() == userId && request.resource.data.role == resource.data.role);
+        (request.resource.data.role in ['technician', 'manager'] && request.resource.data.status == 'pending') ||
+        (request.resource.data.role == 'admin' && request.resource.data.status == 'active'
+          && !exists(bootRef()) && existsAfter(bootRef())));
+      allow update: if isAdmin()
+        || (isMgr() && resource.data.role == 'technician' && request.resource.data.role == 'technician')
+        || (uid() == userId && request.resource.data.role == resource.data.role
+            && request.resource.data.status == resource.data.status);
+      allow delete: if isAdmin();
     }
 
     match /settings/{doc} {
-      allow read: if signedIn();
+      allow read: if true;
       allow write: if isMgr();
     }
 
     match /inspections/{id} {
-      allow read: if isMgr() || (signedIn() && resource.data.techId == uid());
-      allow create: if signedIn() && request.resource.data.techId == uid();
-      allow update: if isMgr() || (signedIn() && resource.data.techId == uid() && request.resource.data.techId == uid());
+      allow read: if isMgr() || (active() && resource.data.techId == uid());
+      allow create: if active() && request.resource.data.techId == uid();
+      allow update: if isMgr() || (active() && resource.data.techId == uid() && request.resource.data.techId == uid());
       allow delete: if isMgr();
     }
 
     match /photos/{key} {
-      allow read: if isMgr() || (signedIn() && resource.data.techId == uid());
-      allow create: if signedIn() && request.resource.data.techId == uid();
-      allow update: if signedIn() && resource.data.techId == uid() && request.resource.data.techId == uid();
+      allow read: if isMgr() || (active() && resource.data.techId == uid());
+      allow create: if active() && request.resource.data.techId == uid();
+      allow update: if active() && resource.data.techId == uid() && request.resource.data.techId == uid();
       allow delete: if isMgr();
     }
 
     match /approvals/{id} {
-      allow read: if isMgr() || (signedIn() && resource.data.techId == uid());
+      allow read: if isMgr() || (active() && resource.data.techId == uid());
       allow write: if isMgr();
     }
 
-    match /parts/{id}     { allow read: if signedIn(); allow write: if isMgr(); }
-    match /suppliers/{id} { allow read: if signedIn(); allow write: if isMgr(); }
-    match /pos/{id}       { allow read: if signedIn(); allow write: if isMgr(); }
+    match /parts/{id}     { allow read: if active(); allow write: if isMgr(); }
+    match /suppliers/{id} { allow read: if active(); allow write: if isMgr(); }
+    match /pos/{id}       { allow read: if active(); allow write: if isMgr(); }
 
     match /moves/{id} {
-      allow read: if signedIn();
+      allow read: if active();
       allow create: if isMgr();
     }
   }

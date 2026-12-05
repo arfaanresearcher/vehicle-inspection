@@ -1,7 +1,7 @@
 // Data layer: Google Firebase (Auth + Firestore) when configured, otherwise a demo store in this browser.
-import { FIREBASE_CONFIG } from './config.js?v=202612052132';
-import { newId } from './checklist.js?v=202612052132';
-import { lang } from './i18n.js?v=202612052132';
+import { FIREBASE_CONFIG } from './config.js?v=202612052151';
+import { newId } from './checklist.js?v=202612052151';
+import { lang } from './i18n.js?v=202612052151';
 
 export const DB = { insp: {}, appr: {}, profiles: {}, parts: {}, suppliers: {}, pos: {}, moves: [], settings: { workshop: 'Fahas Pro Workshop', phone: '', cur: 'AED' } };
 export const PH = {};
@@ -48,24 +48,18 @@ export async function init() {
   }
   return fs ? 'firebase' : 'demo';
 }
+const profileOf = (id, d) => ({ id, name: d.name || d.email || 'User', email: d.email || '', role: d.role || 'technician', status: d.status || 'active', phone: d.phone || '', empId: d.empId || '', specialty: d.specialty || '', branch: d.branch || '', requestedAt: d.requestedAt || d.createdAt || null });
 async function loadMe(u) {
-  const ref = col('users').doc(u.uid);
-  let s = await ref.get();
-  if (!s.exists) { await bootstrapUser(u, u.displayName || ''); s = await ref.get(); }
-  const d = s.data() || {};
-  me = { id: u.uid, email: u.email, name: d.name || u.displayName || u.email.split('@')[0], role: d.role || 'technician' };
+  const s = await col('users').doc(u.uid).get();
+  if (!s.exists) { me = { id: u.uid, email: u.email, name: u.displayName || u.email.split('@')[0], role: 'technician', status: 'none' }; return me; }
+  me = { ...profileOf(u.uid, s.data()), email: u.email };
   return me;
 }
-async function bootstrapUser(u, name) {
-  const boot = await col('meta').doc('bootstrap').get().catch(() => null);
-  const base = { name: name || u.email.split('@')[0], email: u.email, createdAt: Date.now() };
-  if (boot && !boot.exists) {
-    const b = fs.batch();
-    b.set(col('users').doc(u.uid), { ...base, role: 'manager' });
-    b.set(col('meta').doc('bootstrap'), { by: u.uid, at: Date.now() });
-    try { await b.commit(); return; } catch (e) { /* someone else became manager first */ }
-  }
-  await col('users').doc(u.uid).set({ ...base, role: 'technician' });
+// True once the workshop has its first admin.
+export async function hasAdmin() {
+  if (!fs) return true;
+  col('settings').doc('main').get().then(s => { if (s.exists) DB.settings = { ...DB.settings, ...s.data(), _loaded: true }; }).catch(() => { });
+  try { return (await col('meta').doc('bootstrap').get()).exists; } catch (e) { return true; }
 }
 export async function session() {
   if (!fs) { me = LS.get('fp_demo_user', null); return me; }
@@ -73,20 +67,45 @@ export async function session() {
   return u ? loadMe(u) : null;
 }
 export const signIn = wrap(async (email, pw) => {
-  if (!fs) { me = { id: 'demo-user', email, name: email.split('@')[0] || 'Demo', role: 'manager' }; LS.set('fp_demo_user', me); return me; }
+  if (!fs) { me = { id: 'demo-user', email, name: email.split('@')[0] || 'Demo', role: 'admin', status: 'active' }; LS.set('fp_demo_user', me); return me; }
   const r = await auth.signInWithEmailAndPassword(email, pw); return loadMe(r.user);
 });
-export const signUp = wrap(async (email, pw, name) => {
+// Register a technician or manager. The account waits for approval.
+export const signUp = wrap(async (email, pw, p) => {
   if (!fs) return signIn(email, pw);
   const r = await auth.createUserWithEmailAndPassword(email, pw);
-  if (name) await r.user.updateProfile({ displayName: name }).catch(() => { });
-  await bootstrapUser(r.user, name);
+  if (p.name) await r.user.updateProfile({ displayName: p.name }).catch(() => { });
+  const role = p.role === 'manager' ? 'manager' : 'technician';
+  await col('users').doc(r.user.uid).set(clean({ name: p.name, email, role, status: 'pending', phone: p.phone || '', empId: p.empId || '', specialty: p.specialty || '', branch: p.branch || '', requestedAt: Date.now(), createdAt: Date.now() }));
   return loadMe(r.user);
+});
+// First-time setup: creates the admin account and the workshop details.
+export const setupWorkshop = wrap(async (email, pw, p) => {
+  if (!fs) { await signIn(email, pw); await saveSettings({ workshop: p.workshop, phone: p.wphone || '', cur: p.cur || 'AED' }); return me; }
+  if (await hasAdmin()) { const e = new Error(lang() === 'ar' ? 'تم إعداد الورشة بالفعل. سجّل الدخول أو أنشئ حسابًا.' : 'This workshop is already set up. Sign in or create an account.'); throw e; }
+  const r = await auth.createUserWithEmailAndPassword(email, pw);
+  if (p.name) await r.user.updateProfile({ displayName: p.name }).catch(() => { });
+  const b = fs.batch();
+  b.set(col('users').doc(r.user.uid), clean({ name: p.name, email, role: 'admin', status: 'active', phone: p.phone || '', createdAt: Date.now() }));
+  b.set(col('meta').doc('bootstrap'), { by: r.user.uid, at: Date.now() });
+  await b.commit();
+  await col('settings').doc('main').set(clean({ workshop: p.workshop, phone: p.wphone || '', cur: p.cur || 'AED' }), { merge: true });
+  return loadMe(r.user);
+});
+// Live updates to my own account (approval, role change).
+export function watchMe(cb) {
+  if (!fs || !me) return () => { };
+  return col('users').doc(me.id).onSnapshot(s => { if (!s.exists) return; me = { ...profileOf(me.id, s.data()), email: me.email }; cb(me); }, () => { });
+}
+export const updateProfile = wrap(async p => {
+  const d = clean({ name: p.name, phone: p.phone || '', specialty: p.specialty || '', branch: p.branch || '', empId: p.empId || '' });
+  if (fs) await col('users').doc(me.id).update(d);
+  me = { ...me, ...d }; if (!fs) { LS.set('fp_demo_user', me); DB.profiles[me.id] = { ...DB.profiles[me.id], ...d }; emit(); }
 });
 export const resetPw = wrap(async email => { if (fs) await auth.sendPasswordResetEmail(email); });
 export const updatePw = wrap(async pw => { if (fs) await auth.currentUser.updatePassword(pw); });
 export async function signOut() { unsubs.splice(0).forEach(f => f()); if (fs) await auth.signOut(); LS.del('fp_demo_user'); me = null; }
-export function setDemoRole(role) { if (me && !fs) { me.role = role; LS.set('fp_demo_user', me); DB.profiles[me.id] = { id: me.id, name: me.name, role }; } }
+export function setDemoRole(role) { if (me && !fs) { me.role = role; me.status = 'active'; LS.set('fp_demo_user', me); DB.profiles[me.id] = { ...DB.profiles[me.id], id: me.id, name: me.name, role, status: 'active' }; } }
 
 /* ---------- loading & live updates ---------- */
 const saveDemo = () => { const { insp, appr, parts, suppliers, pos, moves, settings } = DB; LS.set('fp_db', { insp, appr, parts, suppliers, pos, moves, settings }); };
@@ -96,17 +115,17 @@ export async function start() {
     const saved = LS.get('fp_db', null);
     Object.assign(DB, saved || seed());
     Object.assign(PH, LS.get('fp_ph', {}));
-    DB.profiles = { [me.id]: { id: me.id, name: me.name, role: me.role } };
+    DB.profiles = { ...LS.get('fp_demo_users', demoUsers()), [me.id]: { id: me.id, name: me.name, email: me.email, role: me.role, status: 'active' } };
     if (!saved) saveDemo();
     emit(); return;
   }
   unsubs.splice(0).forEach(f => f());
-  const mgr = me.role === 'manager';
+  const mgr = me.role === 'manager' || me.role === 'admin';
   const L = (q, fn) => new Promise(res => { let first = true; unsubs.push(q.onSnapshot(s => { fn(s); emit(); if (first) { first = false; res(); } }, () => { if (first) { first = false; res(); } })); });
   await Promise.all([
     L(mgr ? col('inspections') : col('inspections').where('techId', '==', me.id), s => { DB.insp = toMap(s); }),
     L(mgr ? col('approvals') : col('approvals').where('techId', '==', me.id), s => { DB.appr = toMap(s); }),
-    L(col('users'), s => { DB.profiles = Object.fromEntries(s.docs.map(d => [d.id, { id: d.id, name: d.data().name || d.data().email, email: d.data().email, role: d.data().role }])); }),
+    L(col('users'), s => { DB.profiles = Object.fromEntries(s.docs.map(d => [d.id, profileOf(d.id, d.data())])); }),
     L(col('parts'), s => { DB.parts = toMap(s); }),
     L(col('suppliers'), s => { DB.suppliers = toMap(s); }),
     L(col('pos'), s => { DB.pos = toMap(s); }),
@@ -219,13 +238,28 @@ export const receivePO = wrap(async id => {
 });
 
 /* ---------- team & settings ---------- */
-export const setRole = wrap(async (id, role) => { if (fs) await col('users').doc(id).update({ role }); });
+const saveDemoUsers = () => { const u = { ...DB.profiles }; delete u[me.id]; LS.set('fp_demo_users', u); };
+// Change another person's role and/or status (active, pending, rejected, disabled).
+export const updateUser = wrap(async (id, patch) => {
+  const d = clean({ ...patch, ...(patch.status === 'active' ? { approvedBy: me.id, approvedAt: Date.now() } : {}) });
+  if (fs) await col('users').doc(id).update(d);
+  else { DB.profiles[id] = { ...DB.profiles[id], ...d }; saveDemoUsers(); emit(); }
+});
+export const setRole = (id, role) => updateUser(id, { role });
 export const saveSettings = wrap(async s => {
   if (fs) await col('settings').doc('main').set(clean(s), { merge: true });
   DB.settings = { ...DB.settings, ...s }; if (!fs) saveDemo(); emit();
 });
 
 /* ---------- demo sample data ---------- */
+function demoUsers() {
+  const ar = lang() === 'ar', now = Date.now();
+  return {
+    'demo-t1': { id: 'demo-t1', name: ar ? 'عمر خان (تجريبي)' : 'Omar Khan (sample)', email: 'omar@example.com', role: 'technician', status: 'pending', phone: '0503334444', empId: 'T-014', specialty: 'Brakes & suspension', requestedAt: now - 36e5 },
+    'demo-m1': { id: 'demo-m1', name: ar ? 'ليلى حسن (تجريبي)' : 'Layla Hassan (sample)', email: 'layla@example.com', role: 'manager', status: 'pending', phone: '0505556666', branch: 'Al Quoz', requestedAt: now - 72e5 },
+    'demo-t2': { id: 'demo-t2', name: ar ? 'رافي كومار (تجريبي)' : 'Ravi Kumar (sample)', email: 'ravi@example.com', role: 'technician', status: 'active', phone: '0507778888', empId: 'T-009', specialty: 'Electrical & A/C', requestedAt: now - 864e6 },
+  };
+}
 function seed() {
   const s1 = newId(), s2 = newId();
   const ar = lang() === 'ar';

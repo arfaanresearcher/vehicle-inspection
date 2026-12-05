@@ -219,3 +219,23 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
  .appbar [data-a=signout],.appbar .brand small{display:none}
  .appbar .wrap{gap:6px}
 }
+
+/* sign-in, registration, approvals */
+.authp{align-self:center;justify-self:center;width:100%;max-width:520px;padding:clamp(24px,5vw,56px)}
+.authf h2{font-size:28px;margin:0 0 6px}
+.authf h3.sub{font-size:14px;color:var(--mut);margin:18px 0 8px;text-transform:none;border-top:1px solid var(--line);padding-top:14px}
+.rolecards{display:grid;gap:12px;margin:16px 0}
+.rolecard{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:start;text-align:start;border:2px solid var(--line);background:var(--card);border-radius:16px;padding:16px;min-height:88px;transition:border-color .2s,transform .15s}
+.rolecard:hover,.rolecard:focus-visible{border-color:var(--acc)}.rolecard:active{transform:scale(.98)}
+.rolecard svg{grid-row:span 2;color:var(--acc);margin-top:2px}.rolecard b{font-size:18px}.rolecard span{font-size:14px;color:var(--mut)}
+.setupcall{margin-top:22px;padding:14px;border-radius:14px;background:var(--soft);display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
+.setupcall .btn{margin-inline-start:auto}
+.pend{text-align:start}.pendicon svg{width:64px;height:64px;fill:none;stroke-width:3;stroke-linecap:round}
+.pendicon.pending svg{stroke:var(--mon)}.pendicon svg{stroke:var(--rep)}
+.pendicon.pending svg path{transform-origin:24px 24px;animation:spin 6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.pcard{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;background:var(--card);border:1px solid var(--line);border-inline-start:5px solid var(--mon);border-radius:14px;padding:12px 14px;margin-bottom:10px;animation:up .3s both}
+.pcard .m{flex:1 1 220px}.pcard small{display:block;color:var(--mut);font-size:13px}
+.pcard select,table.t select,.fi select{min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:4px 8px;font-size:14px}
+.tabbar button{position:relative}
+.badge{position:absolute;top:6px;inset-inline-end:calc(50% - 22px);background:var(--rep);color:#fff;font-style:normal;font-size:11px;font-weight:700;min-width:18px;height:18px;border-radius:9px;display:grid;place-items:center;padding:0 4px}

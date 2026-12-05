@@ -1,17 +1,19 @@
 // Fahas Pro app shell: login, navigation, inspection wizard, manager review, team. Arabic by default, English toggle.
-import * as data from './data.js?v=202612052132';
-import { DB, getMe, isDemo, local as LS } from './data.js?v=202612052132';
-import { esc, fmt, when, ago, jobNo, isToday, SEC, BY, ST, CHK, inType, itemsFor, secsFor, spec, ev, action, reading, summarize, scoreCol, vinInfo, newId, itName, secName, stLabel, chkLabel, unitL, stockUnit } from './checklist.js?v=202612052132';
-import { buildReport, buildBlank, deliver } from './pdf.js?v=202612052132';
-import { dashHTML } from './dashboard.js?v=202612052132';
-import * as inv from './inventory.js?v=202612052132';
-import { BRAND } from './config.js?v=202612052132';
-import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js?v=202612052132';
+import * as data from './data.js?v=202612052151';
+import { DB, getMe, isDemo, local as LS } from './data.js?v=202612052151';
+import { esc, fmt, when, ago, jobNo, isToday, SEC, BY, ST, CHK, inType, itemsFor, secsFor, spec, ev, action, reading, summarize, scoreCol, vinInfo, newId, itName, secName, stLabel, chkLabel, unitL, stockUnit } from './checklist.js?v=202612052151';
+import { buildReport, buildBlank, deliver } from './pdf.js?v=202612052151';
+import { dashHTML } from './dashboard.js?v=202612052151';
+import * as inv from './inventory.js?v=202612052151';
+import * as adm from './admin.js?v=202612052151';
+import { BRAND } from './config.js?v=202612052151';
+import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js?v=202612052151';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const toast = m => { const el = $('#toast'); el.textContent = m; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 3000); };
 const me = () => getMe();
-const isMgr = () => (me() || {}).role === 'manager';
+const isMgr = () => ['manager', 'admin'].includes((me() || {}).role);
+const isAdmin = () => (me() || {}).role === 'admin';
 const nm = id => (DB.profiles[id] || {}).name || (me() && id === me().id ? me().name : t('Technician'));
 const curAppr = x => { const a = DB.appr[x.id]; return a && a.rev === x.rev ? a : null; };
 function statusOf(x) { if (x.status === 'draft') return 'progress'; const a = curAppr(x); if (!a) return 'pending'; return a.decision === 'approved' ? (a.completedAt ? 'completed' : 'approved') : 'returned'; }
@@ -24,44 +26,94 @@ const langBtn = cls => `<button class="${cls} langb" data-lang="${lang() === 'ar
 let view = 'home', jobsTab = 'all', jobsQ = '', curId = null, D = null, stepIx = 0, saveT = null, syncT = null, pendingR = false, authMode = 'in', started = false;
 const EST = {}, CMT = {}, PSEL = {};
 
-const ctx = { isMgr, me, nm, statusOf, toast, render: () => render(), jobRef, count: ty => itemsFor(ty).length, rowHTML: x => rowHTML(x), typeL };
-inv.init(ctx);
+const ctx = { isMgr, isAdmin, me, nm, statusOf, toast, render: () => render(), jobRef, count: ty => itemsFor(ty).length, rowHTML: x => rowHTML(x), typeL };
+inv.init(ctx); adm.init(ctx);
 
-/* ---------- login ---------- */
-function renderLogin(msg = '') {
+/* ---------- sign in, registration, first-time setup, waiting for approval ---------- */
+const ROLE_INFO = {
+  technician: { icon: 'jobs', title: 'Technician', desc: 'Do minor and major inspections on your phone, add photos and readings, and send them for approval.' },
+  manager: { icon: 'home', title: 'Manager', desc: 'Watch inspections live, approve jobs, price parts, send reports to owners and run inventory.' },
+};
+const SPECIALTIES = ['General mechanic', 'Brakes & suspension', 'Electrical & A/C', 'Tyres & alignment', 'Engine & transmission', 'Body & paint'];
+let regRole = null, adminExists = true, unwatchMe = null;
+const brandHTML = () => `<a class="brand" href="index.html"><img src="assets/logo.svg" alt="">${lang() === 'ar' ? `${BRAND.ar} <small>${BRAND.name}</small>` : `${BRAND.name} <small class="ar">${BRAND.ar}</small>`}</a>`;
+function authShell(inner) {
   document.body.className = 'nowrap';
-  const up = authMode === 'up', fg = authMode === 'forgot';
-  $('#root').innerHTML = `<div class="login"><div class="art"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;position:relative;z-index:1"><a class="brand" href="index.html"><img src="assets/logo.svg" alt="">${lang() === 'ar' ? `${BRAND.ar} <small>${BRAND.name}</small>` : `${BRAND.name} <small class="ar">${BRAND.ar}</small>`}</a>${langBtn('x')}</div>
-   <div style="position:relative;z-index:1"><h1>${t('Inspect. Approve. Deliver.')}</h1><p>${t('Digital vehicle inspections, approved and delivered.')}</p></div>
+  $('#root').innerHTML = `<div class="login"><div class="art"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;position:relative;z-index:1">${brandHTML()}${langBtn('x')}</div>
+   <div style="position:relative;z-index:1"><h1>${t('Inspect. Approve. Deliver.')}</h1><p>${t('Digital vehicle inspections, approved and delivered.')}</p>${DB.settings._loaded ? `<p style="color:#fff;font-weight:600">${esc(DB.settings.workshop)}</p>` : ''}</div>
    <svg class="big" viewBox="0 0 200 120" aria-hidden="true"><path d="M20 110a80 80 0 0 1 160 0" fill="none" stroke="#2a313c" stroke-width="18" stroke-linecap="round"/><path d="M20 110a80 80 0 0 1 120-69" fill="none" stroke="#0a5cff" stroke-width="18" stroke-linecap="round"/><path d="M78 104l16 16 34-38" fill="none" stroke="#00c46e" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-   <form id="auth" novalidate><h2>${t(up ? 'Create your account' : fg ? 'Reset your password' : 'Sign in')}</h2><p class="note-s" style="margin-top:0">${isDemo() ? t('Demo mode: any email and password works, and you sign in as the manager. Connect Firebase to use real accounts.') : up ? t('New accounts join as technicians. Your manager can change your role.') : t('Use your workshop account.')}</p>
-   ${up ? `<label class="fld"><span>${t('Full name')}</span><input name="name" autocomplete="name" required></label>` : ''}
-   <label class="fld"><span>${t('Email')}</span><input name="email" type="email" autocomplete="email" inputmode="email" dir="ltr" required></label>
-   ${fg ? '' : `<label class="fld"><span>${t('Password')}</span><input name="pw" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" minlength="6" dir="ltr" required></label>`}
-   <div class="err" id="aerr">${esc(msg)}</div>
-   <button class="btn pri" style="width:100%;min-height:50px" type="submit">${t(up ? 'Create account' : fg ? 'Send reset link' : 'Sign in')}</button>
-   <p style="margin:14px 0 0;display:flex;flex-wrap:wrap;gap:4px 16px">${up || fg ? `<button type="button" class="linkb" data-auth="in">${t('I have an account')}</button>` : `<button type="button" class="linkb" data-auth="up">${t('Create an account')}</button>`}${!fg && !isDemo() ? `<button type="button" class="linkb" data-auth="forgot">${t('Forgot password?')}</button>` : ''}</p></form></div>`;
-  $('#auth').addEventListener('submit', async e => {
-    e.preventDefault(); const f = new FormData(e.target), email = String(f.get('email') || '').trim(), pw = String(f.get('pw') || ''), name = String(f.get('name') || '').trim();
-    const err = m => { $('#aerr').textContent = m; };
-    if (!email) return err(t('Enter your email'));
-    const btn = e.target.querySelector('[type=submit]'); btn.disabled = true;
-    try {
-      if (fg) { await data.resetPw(email); authMode = 'in'; return renderLogin(t('Check your email for a reset link.')); }
-      if (pw.length < 6) { btn.disabled = false; return err(t('Password needs at least 6 characters')); }
-      const u = up ? await data.signUp(email, pw, name) : await data.signIn(email, pw);
-      if (!u) { authMode = 'in'; return renderLogin(t('Account created. Confirm it from the email we sent, then sign in.')); }
-      enter();
-    } catch (x) { btn.disabled = false; err(x && x.message ? x.message : t('Could not sign in')); }
-  });
-  $$('[data-auth]').forEach(b => b.addEventListener('click', () => { authMode = b.dataset.auth; renderLogin(); }));
+   <div class="authp">${inner}</div></div>`;
   $$('#root [data-lang]').forEach(b => b.addEventListener('click', () => { setLang(b.dataset.lang); renderLogin(); }));
+  $$('#root [data-auth]').forEach(b => b.addEventListener('click', () => { authMode = b.dataset.auth; if (b.dataset.role) regRole = b.dataset.role; if (authMode === 'up' && !b.dataset.role) regRole = null; renderLogin(); }));
+}
+const FLD = (name, label, attrs = '', req) => `<label class="fld"><span>${t(label)}${req ? ' <i>*</i>' : ''}</span><input name="${name}" ${attrs}></label>`;
+function renderLogin(msg = '') {
+  if (unwatchMe) { unwatchMe(); unwatchMe = null; }
+  const m = authMode;
+  if (m === 'up' && !regRole) return authShell(`<div class="authf"><h2>${t('Create an account')}</h2><p class="note-s" style="margin-top:0">${t('Choose your role. An admin approves new accounts before they can use the app.')}</p>
+    <div class="rolecards">${Object.entries(ROLE_INFO).map(([k, r]) => `<button type="button" class="rolecard" data-auth="up" data-role="${k}">${icon(r.icon, 28)}<b>${t(r.title)}</b><span>${t(r.desc)}</span></button>`).join('')}</div>
+    <p class="note-s">${t('Admins are created once, when the workshop is first set up.')}</p>
+    <p style="margin:14px 0 0"><button type="button" class="linkb" data-auth="in">${t('I have an account')}</button></p></div>`);
+  let body = '';
+  if (m === 'in') body = `<h2>${t('Sign in')}</h2><p class="note-s" style="margin-top:0">${isDemo() ? t('Demo mode: any email and password works, and you sign in as the admin. Connect Firebase to use real accounts.') : t('Technicians, managers and admins all sign in here. You land on the page for your role.')}</p>
+    ${FLD('email', 'Email', 'type="email" autocomplete="email" inputmode="email" dir="ltr" required')}${FLD('pw', 'Password', 'type="password" autocomplete="current-password" minlength="6" dir="ltr" required')}`;
+  else if (m === 'forgot') body = `<h2>${t('Reset your password')}</h2>${FLD('email', 'Email', 'type="email" autocomplete="email" inputmode="email" dir="ltr" required')}`;
+  else if (m === 'up') {
+    const r = ROLE_INFO[regRole];
+    body = `<button type="button" class="mini" data-auth="up">${t('← Change role')}</button><h2 style="margin-top:10px">${t(regRole === 'manager' ? 'Register as a manager' : 'Register as a technician')}</h2><p class="note-s" style="margin-top:0">${t(r.desc)}</p>
+    ${FLD('name', 'Full name', 'autocomplete="name" required', 1)}${FLD('email', 'Email', 'type="email" autocomplete="email" inputmode="email" dir="ltr" required', 1)}${FLD('phone', 'Mobile', 'type="tel" inputmode="tel" dir="ltr" placeholder="05x xxx xxxx"', 1)}
+    ${regRole === 'technician' ? `<div class="g2">${FLD('empId', 'Employee ID', 'dir="ltr" placeholder="T-001"')}<label class="fld"><span>${t('Specialty')}</span><select name="specialty">${SPECIALTIES.map(s => `<option value="${s}">${t(s)}</option>`).join('')}</select></label></div>` : FLD('branch', 'Branch or department', 'placeholder="' + t('e.g. Service reception') + '"')}
+    ${FLD('pw', 'Password', 'type="password" autocomplete="new-password" minlength="6" dir="ltr" required', 1)}`;
+  } else if (m === 'setup') body = `<h2>${t('Set up your workshop')}</h2><p class="note-s" style="margin-top:0">${t('This creates the admin account. It is only done once; everyone else registers and you approve them.')}</p>
+    <h3 class="sub">${t('Workshop')}</h3>${FLD('workshop', 'Workshop name', 'required', 1)}<div class="g2">${FLD('wphone', 'Workshop phone', 'type="tel" inputmode="tel" dir="ltr"')}${FLD('cur', 'Currency', 'value="AED" maxlength="4" dir="ltr"')}</div>
+    <h3 class="sub">${t('Admin account')}</h3>${FLD('name', 'Full name', 'autocomplete="name" required', 1)}${FLD('email', 'Email', 'type="email" autocomplete="email" inputmode="email" dir="ltr" required', 1)}${FLD('phone', 'Mobile', 'type="tel" inputmode="tel" dir="ltr"')}${FLD('pw', 'Password', 'type="password" autocomplete="new-password" minlength="6" dir="ltr" required', 1)}`;
+  const btn = { in: 'Sign in', forgot: 'Send reset link', up: 'Send registration', setup: 'Create workshop and admin' }[m];
+  const links = m === 'in' ? `<button type="button" class="linkb" data-auth="up">${t('Create an account')}</button>${!isDemo() ? `<button type="button" class="linkb" data-auth="forgot">${t('Forgot password?')}</button>` : ''}`
+    : `<button type="button" class="linkb" data-auth="in">${t('I have an account')}</button>`;
+  authShell(`<form id="auth" class="authf" novalidate>${body}<div class="err" id="aerr">${esc(msg)}</div>
+   <button class="btn pri" style="width:100%;min-height:50px" type="submit">${t(btn)}</button>
+   <p style="margin:14px 0 0;display:flex;flex-wrap:wrap;gap:4px 16px">${links}</p>
+   ${m === 'in' && !adminExists ? `<div class="setupcall"><b>${t('New workshop?')}</b> ${t('No admin has been set up yet.')} <button type="button" class="btn" data-auth="setup">${t('Set up your workshop')}</button></div>` : ''}</form>`);
+  $('#auth').addEventListener('submit', async e => {
+    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); Object.keys(f).forEach(k => f[k] = String(f[k]).trim());
+    const err = x => { $('#aerr').textContent = x; };
+    if (!f.email) return err(t('Enter your email'));
+    const b = e.target.querySelector('[type=submit]'); b.disabled = true;
+    try {
+      if (m === 'forgot') { await data.resetPw(f.email); authMode = 'in'; return renderLogin(t('Check your email for a reset link.')); }
+      if ((f.pw || '').length < 6) { b.disabled = false; return err(t('Password needs at least 6 characters')); }
+      if ((m === 'up' || m === 'setup') && !f.name) { b.disabled = false; return err(t('Fill in the fields marked *')); }
+      if (m === 'up' && !f.phone) { b.disabled = false; return err(t('Fill in the fields marked *')); }
+      if (m === 'setup' && !f.workshop) { b.disabled = false; return err(t('Fill in the fields marked *')); }
+      const u = m === 'up' ? await data.signUp(f.email, f.pw, { ...f, role: regRole }) : m === 'setup' ? await data.setupWorkshop(f.email, f.pw, f) : await data.signIn(f.email, f.pw);
+      afterAuth(u);
+    } catch (x) { b.disabled = false; err(x && x.message ? x.message : t('Could not sign in')); }
+  });
+}
+function afterAuth(u) {
+  if (!u) return renderLogin();
+  if (u.status === 'active') return enter();
+  renderPending(u);
+}
+function renderPending(u) {
+  const st = u.status;
+  const head = st === 'pending' ? 'Waiting for approval' : st === 'rejected' ? 'Registration not approved' : st === 'disabled' ? 'Account disabled' : 'Account not set up';
+  const txt = st === 'pending' ? t('Your {role} registration was sent. {who} will approve it; this page opens the app by itself as soon as they do.', { role: t(u.role === 'manager' ? 'manager' : 'technician'), who: t(u.role === 'manager' ? 'The admin' : 'A manager or the admin') })
+    : st === 'none' ? t('This sign-in has no workshop profile. Ask the admin to check your account.') : t('Contact your workshop admin if you think this is a mistake.');
+  authShell(`<div class="authf pend"><div class="pendicon ${st}">${st === 'pending' ? '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="20"/><path d="M24 13v12l8 5"/></svg>' : '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="20"/><path d="M16 16l16 16M32 16L16 32"/></svg>'}</div>
+   <h2>${t(head)}</h2><p>${txt}</p>
+   <div class="kv" style="margin:14px 0"><span>${t('Name')}</span><b>${esc(u.name)}</b><span>${t('Email')}</span><b dir="ltr" style="text-align:start">${esc(u.email)}</b><span>${t('Role')}</span><b>${t(u.role === 'manager' ? 'Manager' : u.role === 'admin' ? 'Admin' : 'Technician')}</b></div>
+   <button class="btn" type="button" id="pout">${t('Sign out')}</button></div>`);
+  $('#pout').addEventListener('click', async () => { await data.signOut(); authMode = 'in'; renderLogin(); });
+  if (st === 'pending') unwatchMe = data.watchMe(x => { if (x.status === 'active') { unwatchMe && unwatchMe(); unwatchMe = null; toast(t('Your account was approved')); enter(); } else if (x.status !== 'pending') renderPending(x); });
 }
 async function enter() {
   if (!started) { data.onChange(soft); started = true; }
   $('#root').innerHTML = `<div class="top"><div class="wrap"><h1>${lang() === 'ar' ? BRAND.ar : BRAND.name}</h1><p>${t('Loading your workshop…')}</p></div></div>`;
   try { await data.start(); } catch (e) { toast(t('Could not load data. Check your connection.')); }
-  view = 'home'; render();
+  view = isAdmin() ? 'admin' : 'home'; render();
+  if (unwatchMe) unwatchMe();
+  unwatchMe = data.watchMe(x => { if (x.status !== 'active') { data.signOut(); renderPending(x); } else soft(); });
 }
 function soft() {
   if (!me() || view === 'wiz') return;
@@ -74,16 +126,19 @@ document.addEventListener('focusout', () => { if (pendingR) { pendingR = false; 
 /* ---------- shell ---------- */
 const ICON = {
   home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', jobs: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/>',
-  inv: '<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>', team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c2.6.2 4.6 1.9 5.3 5.4"/>',
+  inv: '<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>', admin: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>', team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c2.6.2 4.6 1.9 5.3 5.4"/>',
 };
 const icon = (k, sz = 24) => `<svg viewBox="0 0 24 24" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${ICON[k]}</svg>`;
 function shell(body) {
-  const tabs = [['home', 'Home'], ['jobs', 'Jobs'], ['inv', 'Inventory'], ['team', isMgr() ? 'Team' : 'Account']];
+  const pend = isMgr() ? adm.pendingFor().length : 0;
+  const tabs = isAdmin() ? [['admin', 'Admin'], ['home', 'Dashboard'], ['jobs', 'Jobs'], ['inv', 'Inventory'], ['team', 'Account']]
+    : isMgr() ? [['home', 'Home'], ['jobs', 'Jobs'], ['inv', 'Inventory'], ['team', 'Team']]
+    : [['home', 'Home'], ['jobs', 'Jobs'], ['inv', 'Inventory'], ['team', 'Account']];
   const u = me();
-  return `<header class="appbar"><div class="wrap"><a class="brand" href="index.html"><img src="assets/logo.svg" alt="">${lang() === 'ar' ? `${BRAND.ar} <small>${BRAND.name}</small>` : `${BRAND.name} <small class="ar">${BRAND.ar}</small>`}</a>${langBtn('x')}<span class="sp"></span><button class="x ico" data-go="inv" aria-label="${t('Inventory')}" title="${t('Inventory')}">${icon('inv', 20)}</button><div class="who"><b>${esc(u.name)}</b>${t(isMgr() ? 'Manager' : 'Technician')}</div><button class="x" data-a="signout">${t('Sign out')}</button></div></header>
-  ${isDemo() ? `<div class="demo"><div class="wrap"><b>${t('Demo mode')}</b> ${t('data stays in this browser. View as')} <span class="seg"><button data-role="technician" class="${!isMgr() ? 'on' : ''}">${t('Technician')}</button><button data-role="manager" class="${isMgr() ? 'on' : ''}">${t('Manager')}</button></span></div></div>` : ''}
+  return `<header class="appbar"><div class="wrap"><a class="brand" href="index.html"><img src="assets/logo.svg" alt="">${lang() === 'ar' ? `${BRAND.ar} <small>${BRAND.name}</small>` : `${BRAND.name} <small class="ar">${BRAND.ar}</small>`}</a>${langBtn('x')}<span class="sp"></span><button class="x ico" data-go="inv" aria-label="${t('Inventory')}" title="${t('Inventory')}">${icon('inv', 20)}</button><div class="who"><b>${esc(u.name)}</b>${t(isAdmin() ? 'Admin' : isMgr() ? 'Manager' : 'Technician')}</div><button class="x" data-a="signout">${t('Sign out')}</button></div></header>
+  ${isDemo() ? `<div class="demo"><div class="wrap"><b>${t('Demo mode')}</b> ${t('data stays in this browser. View as')} <span class="seg">${['technician', 'manager', 'admin'].map(r => `<button data-role="${r}" class="${me().role === r ? 'on' : ''}">${t(r === 'admin' ? 'Admin' : r === 'manager' ? 'Manager' : 'Technician')}</button>`).join('')}</span></div></div>` : ''}
   <main>${body}</main>
-  <nav class="tabbar" aria-label="${t('Main')}"><div class="wrap" style="--n:${tabs.length}">${tabs.map(([k, l]) => `<button data-go="${k}" class="${view === k || (k === 'jobs' && ['detail', 'done'].includes(view)) ? 'on' : ''}">${icon(k)}${t(l)}</button>`).join('')}</div></nav>`;
+  <nav class="tabbar" aria-label="${t('Main')}"><div class="wrap" style="--n:${tabs.length}">${tabs.map(([k, l]) => `<button data-go="${k}" class="${view === k || (k === 'jobs' && ['detail', 'done'].includes(view)) ? 'on' : ''}">${icon(k)}${t(l)}${(k === 'admin' || (k === 'team' && !isAdmin())) && pend ? `<em class="badge">${pend}</em>` : ''}</button>`).join('')}</div></nav>`;
 }
 function render() {
   if (!me()) return renderLogin();
@@ -97,6 +152,7 @@ function render() {
   else if (view === 'done') body = doneHTML();
   else if (view === 'inv') body = inv.html();
   else if (view === 'team') body = teamHTML();
+  else if (view === 'admin') body = isAdmin() ? adm.adminHTML() : dashHTML(ctx);
   root.innerHTML = shell(body);
   animate();
   if (view === 'detail') afterDetail();
@@ -322,14 +378,20 @@ async function sendPDF(x) {
 }
 
 /* ---------- team & account ---------- */
+const SPEC = ['General mechanic', 'Brakes & suspension', 'Electrical & A/C', 'Tyres & alignment', 'Engine & transmission', 'Body & paint'];
 function teamHTML() {
-  const ppl = Object.values(DB.profiles).sort((a, b) => (a.role > b.role ? 1 : -1) || a.name.localeCompare(b.name));
+  const u = me(), techs = Object.values(DB.profiles).filter(p => p.role === 'technician' && p.status !== 'pending').sort((a, b) => a.name.localeCompare(b.name));
+  const pend = isMgr() && !isAdmin() ? adm.pendingFor() : [];
   const link = location.href.split('#')[0].replace(/[^/]*$/, '') + 'app.html';
-  return `<div class="top"><div class="wrap narrow"><h1>${t(isMgr() ? 'Team & settings' : 'Account')}</h1><p dir="ltr" style="text-align:start">${esc(me().email || '')}</p></div></div><div class="wrap narrow">
-  <div class="box"><h3>${t('Language')}</h3><div class="seg"><button data-lang="ar" class="${lang() === 'ar' ? 'on' : ''}">العربية</button><button data-lang="en" class="${lang() === 'en' ? 'on' : ''}">English</button></div></div>
-  ${isMgr() ? `<div class="box"><h3>${t('People')}</h3>${ppl.map(p => `<div class="fi"><div class="m"><b>${esc(p.name)}</b><small dir="ltr" style="text-align:start">${esc(p.email || '')}</small></div>${p.id === me().id || isDemo() ? `<span class="pill p-${p.role === 'manager' ? 'approved' : 'pending'}">${t(p.role === 'manager' ? 'Manager' : 'Technician')}</span>` : `<select data-role-of="${esc(p.id)}" style="min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:4px 8px"><option value="technician" ${p.role === 'technician' ? 'selected' : ''}>${t('Technician')}</option><option value="manager" ${p.role === 'manager' ? 'selected' : ''}>${t('Manager')}</option></select>`}</div>`).join('')}
-   <p class="note-s">${t('To add a technician, send them this link. They create an account and join as a technician:')} <b dir="ltr" style="word-break:break-all">${esc(link)}</b></p><button class="btn" data-a="copylink">${t('Copy link')}</button></div>
-  <div class="box"><h3>${t('Workshop details on reports')}</h3><div class="g2"><label class="fld"><span>${t('Workshop name')}</span><input data-set="workshop" value="${esc(DB.settings.workshop)}"></label><label class="fld"><span>${t('Workshop phone')}</span><input data-set="phone" value="${esc(DB.settings.phone)}" inputmode="tel" dir="ltr"></label><label class="fld"><span>${t('Currency')}</span><input data-set="cur" value="${esc(DB.settings.cur)}" maxlength="4" dir="ltr"></label></div><button class="btn pri" data-a="saveset">${t('Save')}</button></div>` : ''}
+  const mgrPart = isMgr() && !isAdmin() ? `<h2 class="sec">${t('Technicians waiting for approval')}</h2>${pend.length ? pend.map(p => adm.pendingCard(p, false)).join('') : `<div class="empty">${t('Nobody is waiting. New technicians appear here after they register.')}</div>`}
+   <h2 class="sec">${t('Technicians')}</h2><div class="box">${techs.length ? techs.map(p => `<div class="fi"><div class="m"><b>${esc(p.name)}</b><small>${[p.empId, p.specialty && t(p.specialty), p.phone].filter(Boolean).map(esc).join(' · ')}</small></div><select data-astatus="${esc(p.id)}" aria-label="${t('Status')}"><option value="active" ${p.status === 'active' ? 'selected' : ''}>${t('Active')}</option><option value="disabled" ${p.status === 'disabled' ? 'selected' : ''}>${t('Disabled')}</option></select></div>`).join('') : `<p class="note-s" style="margin:0">${t('No technicians yet.')}</p>`}
+   <p class="note-s">${t('Send this link to new technicians:')} <b dir="ltr" style="word-break:break-all">${esc(link)}</b></p><button class="btn" data-a="copylink">${t('Copy link')}</button></div>` : '';
+  return `<div class="top"><div class="wrap narrow"><h1>${t(isMgr() && !isAdmin() ? 'Team' : 'Account')}</h1><p>${esc(u.name)} · ${t(isAdmin() ? 'Admin' : isMgr() ? 'Manager' : 'Technician')}</p></div></div><div class="wrap narrow">
+  ${mgrPart}
+  <h2 class="sec">${t('My profile')}</h2><div class="box"><div class="g2"><label class="fld"><span>${t('Full name')}</span><input data-pf2="name" value="${esc(u.name)}"></label><label class="fld"><span>${t('Mobile')}</span><input data-pf2="phone" value="${esc(u.phone || '')}" inputmode="tel" dir="ltr"></label>
+  ${u.role === 'technician' ? `<label class="fld"><span>${t('Employee ID')}</span><input data-pf2="empId" value="${esc(u.empId || '')}" dir="ltr"></label><label class="fld"><span>${t('Specialty')}</span><select data-pf2="specialty">${SPEC.map(s => `<option value="${s}" ${u.specialty === s ? 'selected' : ''}>${t(s)}</option>`).join('')}</select></label>` : `<label class="fld"><span>${t('Branch or department')}</span><input data-pf2="branch" value="${esc(u.branch || '')}"></label>`}</div>
+  <p class="note-s" dir="ltr" style="text-align:start;margin-top:0">${esc(u.email || '')}</p><button class="btn pri" data-a="saveprof">${t('Save')}</button></div>
+  <div class="box"><h3>${t('Language')}</h3><div class="seg"><button data-lang="en" class="${lang() === 'en' ? 'on' : ''}">English</button><button data-lang="ar" class="${lang() === 'ar' ? 'on' : ''}">العربية</button></div></div>
   ${!isDemo() ? `<div class="box"><h3>${t('Change password')}</h3><label class="fld"><span>${t('New password')}</span><input type="password" id="npw" autocomplete="new-password" minlength="6" dir="ltr"></label><button class="btn" data-a="pw">${t('Update password')}</button></div>` : ''}
   <div class="box"><button class="btn danger" data-a="signout">${t('Sign out')}</button></div><div style="height:30px"></div></div>`;
 }
@@ -340,12 +402,13 @@ document.addEventListener('click', async e => {
   const d = el.dataset, card = el.closest('.it'), id = card && card.dataset.id;
   if (d.lang) { setLang(d.lang); if (D) saveDraft(); return render(); }
   if (view === 'inv' && d.iv) { await inv.click(el, d); return; }
+  if (d.ad) { await adm.click(el, d); return; }
   if (d.go) { const [v, f] = d.go.split(':'); if (v === 'jobs' && f) jobsTab = f; if (v === 'inv') inv.reset(); return go(v); }
   if (d.new) return newDraft(d.new);
   if ('resume' in d) { D = LS.get('fp_draft', null); if (!D) return; stepIx = D.step || 0; return go('wiz'); }
   if (d.open) { const x = DB.insp[d.open]; if (x && statusOf(x) === 'progress' && x.techId === me().id) { const dr = LS.get('fp_draft', null); if (dr && dr.id === x.id) { D = dr; stepIx = D.step || 0; return go('wiz'); } } curId = d.open; return go('detail'); }
   if (d.jt) { jobsTab = d.jt; return render(); }
-  if (d.role) { data.setDemoRole(d.role); return go('home'); }
+  if (d.role) { data.setDemoRole(d.role); return go(d.role === 'admin' ? 'admin' : 'home'); }
   if (d.blank) { if (!window.jspdf) return toast(t('PDF tools are still loading')); const l = lang(); try { const r = await deliver(await buildBlank(d.blank, l), `${t(d.blank === 'major' ? 'Major inspection checklist' : 'Minor inspection checklist')}.pdf`, t('Inspection checklist')); toast(t(r === 'cancelled' ? 'Cancelled' : 'Checklist ready')); } catch (er) { console.error(er); toast(t('Could not build the PDF')); } return; }
   if (d.step !== undefined) { if (stepIx === 0 && +d.step > 0 && !validVeh()) return; stepIx = +d.step; saveDraft(); render(); return window.scrollTo(0, 0); }
   if (d.jump) { stepIx = wizSteps().indexOf(d.jump); render(); return window.scrollTo(0, 0); }
@@ -367,6 +430,7 @@ document.addEventListener('click', async e => {
     case 'copymsg': { const x = DB.insp[curId]; try { await navigator.clipboard.writeText(ownerMsg(x, summarize(x))); toast(t('Message copied')); } catch (er) { toast(t('Copy is not allowed here')); } return; }
     case 'complete': try { el.disabled = true; await data.completeJob(curId); toast(t('Job completed')); } catch (er) { el.disabled = false; toast(er.message || t('Could not complete')); } return;
     case 'fix': case 'resume-server': { const x = DB.insp[curId]; D = { ...structuredClone(x), photos: {}, confirm: false, techId: x.techId }; delete D.status; stepIx = 0; for (const pid of x.photoIds || []) { const p = await data.getPhoto(x.id + '__' + pid); if (p) D.photos[pid] = p; } saveDraft(); return go('wiz'); }
+    case 'saveprof': { const n = {}; $$('[data-pf2]').forEach(i => n[i.dataset.pf2] = i.value.trim()); if (!n.name) return toast(t('Fill in the fields marked *')); try { await data.updateProfile({ ...me(), ...n }); toast(t('Saved')); render(); } catch (er) { toast(er.message || t('Could not save')); } return; }
     case 'saveset': { const n = {}; $$('[data-set]').forEach(i => n[i.dataset.set] = i.value.trim()); try { await data.saveSettings(n); toast(t('Saved')); } catch (er) { toast(er.message || t('Could not save')); } return; }
     case 'copylink': try { await navigator.clipboard.writeText(location.href.split('#')[0]); toast(t('Link copied')); } catch (er) { toast(t('Copy is not allowed here')); } return;
     case 'pw': { const v = $('#npw').value; if (v.length < 6) return toast(t('At least 6 characters')); try { await data.updatePw(v); toast(t('Password updated')); $('#npw').value = ''; } catch (er) { toast(er.message); } return; }
@@ -397,6 +461,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', async e => {
   const el = e.target; if (!me()) return;
   if (el.id === 'conf') { D.confirm = el.checked; return saveDraft(); }
+  if (await adm.change(el)) return;
   if (el.dataset.roleOf) { try { await data.setRole(el.dataset.roleOf, el.value); toast(t('Role updated')); } catch (er) { toast(er.message || t('Could not change role')); } return; }
   if (el.type !== 'file' || !el.files[0]) return;
   const card = el.closest('.it'), id = card.dataset.id;
@@ -405,11 +470,13 @@ document.addEventListener('change', async e => {
 function compress(f) { return new Promise((res, rej) => { const img = new Image(), u = URL.createObjectURL(f); img.onload = () => { const k = Math.min(1, 720 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); let q = .7, d = c.toDataURL('image/jpeg', q); while (d.length > 110000 && q > .3) { q -= .1; d = c.toDataURL('image/jpeg', q); } res(d); }; img.onerror = rej; img.src = u; }); }
 
 addEventListener('pageshow', () => { if (reloadLang()) me() ? render() : renderLogin(); });
-addEventListener('storage', e => { if (e.key === 'fp_lang' && reloadLang()) me() ? (view === 'wiz' ? null : render()) : renderLogin(); });
+addEventListener('storage', e => { if (e.key === 'fp_lang2' && reloadLang()) me() ? (view === 'wiz' ? null : render()) : renderLogin(); });
 
 /* ---------- boot ---------- */
 (async () => {
   await data.init();
   let u = null; try { u = await data.session(); } catch (e) { }
-  if (u) enter(); else renderLogin();
+  adminExists = await data.hasAdmin();
+  if (!adminExists && !u) authMode = 'setup';
+  if (u) afterAuth(u); else renderLogin();
 })();
