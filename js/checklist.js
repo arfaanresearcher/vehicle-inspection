@@ -1,9 +1,10 @@
 // Checklist definitions, metric specs and wear maths. Edit specs here to match OEM data.
+import { lang, locale } from './i18n.js';
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export const fmt = (n, d = 0) => Number(n || 0).toLocaleString('en-GB', { maximumFractionDigits: d, minimumFractionDigits: d });
-export const when = t => t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-export const ago = t => { if (!t) return ''; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : when(t); };
+export const when = (t, l) => t ? new Date(t).toLocaleString(locale(l), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+export const ago = t => { if (!t) return ''; const m = Math.round((Date.now() - t) / 60000), ar = lang() === 'ar'; if (m < 1) return ar ? 'الآن' : 'just now'; if (m < 60) return ar ? `قبل ${m} دقيقة` : `${m} min ago`; if (m < 1440) return ar ? `قبل ${Math.round(m / 60)} ساعة` : `${Math.round(m / 60)} h ago`; return when(t); };
 export const isToday = t => t && new Date(t).toDateString() === new Date().toDateString();
 export const jobNo = x => { const d = new Date(x.createdAt || Date.now()); return `VI-${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(x.id).slice(-4).toUpperCase()}`; };
 export const newId = () => (crypto.randomUUID ? crypto.randomUUID() : 'id' + Date.now().toString(36) + Math.random().toString(36).slice(2));
@@ -87,9 +88,39 @@ export const SEC = Object.fromEntries(SECTIONS.map(s => [s.id, s]));
 export const inType = (i, t) => t === 'major' || i.l === 1;
 export const itemsFor = t => ALL.filter(i => inType(i, t));
 export const secsFor = t => SECTIONS.filter(s => s.items.some(i => inType(i, t)));
-export const spec = it => it.sp || (it.k === 'r' ? `Spec ${it.min}–${it.max} ${it.u}` : it.k === 'i' ? `Interval ${fmt(it.iv)} km (check OEM schedule)` : it.k === 's' ? 'Visual wear estimate' : it.k === 'c' ? 'Pass · attention · fail' : `New ${it.nw} ${it.u} · Limit ${it.lim} ${it.u}`);
-export const ST = { ok: { t: 'Good', c: 'var(--ok)', rgb: [0, 160, 90] }, mon: { t: 'Monitor', c: 'var(--mon)', rgb: [230, 150, 0] }, rep: { t: 'Replace', c: 'var(--rep)', rgb: [230, 38, 31] }, na: { t: 'N/A', c: 'var(--mut)', rgb: [120, 128, 140] } };
+const AR_SEC = { tyr: 'الإطارات والعجلات', brk: 'الفرامل', eng: 'المحرك والسوائل', bat: 'البطارية والكهرباء', sus: 'التوجيه والتعليق', cab: 'الأضواء والمساحات والمقصورة', und: 'أسفل الهيكل والعادم', int: 'فترات الصيانة', rd: 'تجربة القيادة' };
+const AR_N = { tfl: 'عمق مداس الإطار، أمامي يسار', tfr: 'عمق مداس الإطار، أمامي يمين', trl: 'عمق مداس الإطار، خلفي يسار', trr: 'عمق مداس الإطار، خلفي يمين', tpr: 'ضغط الإطارات على البارد (أقل إطار)', tsp: 'الإطار الاحتياطي أو عدة الإصلاح', tage: 'عمر الإطار من تاريخ التصنيع', twn: 'عزم ربط صواميل العجلات',
+  bpf: 'فحمات الفرامل، أمامي', bpr: 'فحمات الفرامل، خلفي', bfl: 'نسبة الرطوبة في زيت الفرامل', bhb: 'عمل فرامل اليد', bdf: 'سماكة أقراص الفرامل، أمامي', bdr: 'سماكة أقراص الفرامل، خلفي', bln: 'خطوط وخراطيم الفرامل',
+  eol: 'العمر المتبقي لزيت المحرك', eolv: 'مستوى وحالة زيت المحرك', ecf: 'حماية سائل التبريد من التجمد', ecl: 'مستوى سائل التبريد والخراطيم', eaf: 'فلتر هواء المحرك', elk: 'تسريبات الزيت والسوائل', edb: 'سير المحرك (تشققات، لمعان)', esp: 'فتحة شمعات الإشعال', emt: 'قواعد المحرك وناقل الحركة', eps: 'زيت نظام التوجيه',
+  bv: 'جهد البطارية في وضع السكون', bsoh: 'صحة البطارية (جهاز الفحص)', bterm: 'أقطاب البطارية والمثبت', bobd: 'فحص أكواد الأعطال بالكمبيوتر', bchg: 'جهد الشحن والمحرك يعمل',
+  sal: 'انحراف المقود / الميزانية', sfp: 'الخلوص الحر لعجلة القيادة', ssh: 'ممتصات الصدمات (الارتداد، التسريب)', sbj: 'الكرات وأطراف المقود', scv: 'أغطية مفاصل الدوران', swb: 'الخلوص المحوري لرمان بلي العجلات', sbu: 'جلب نظام التعليق',
+  lex: 'الأضواء الخارجية والإشارات', lwb: 'شفرات المساحات', lwf: 'سائل غسيل الزجاج', lhn: 'البوق', lac: 'حرارة هواء المكيف عند الفتحات', lcf: 'فلتر هواء المقصورة', lws: 'خدوش وتشققات الزجاج الأمامي', lsb: 'أحزمة الأمان ولمبة الوسائد الهوائية',
+  uex: 'تسريب وضجيج العادم', uem: 'حوامل وعلّاقات العادم', ufl: 'خطوط الوقود والخزان', uco: 'الصدأ أسفل الهيكل', ucl: 'عمل الكلتش / ناقل الحركة',
+  itb: 'سير التوقيت', isp: 'شمعات الإشعال', iatf: 'زيت ناقل الحركة', icl: 'تغيير سائل التبريد', iff: 'فلتر الوقود',
+  rpe: 'أداء المحرك والدوران الحر', rgb: 'تبديل السرعات', rbr: 'أداء الفرامل', rst: 'الثبات على خط مستقيم', rns: 'أصوات أو اهتزازات غير طبيعية' };
+const TREAD_AR = 'جديد 8 ملم · الحد القانوني 1.6 ملم';
+const AR_SP = { tfl: TREAD_AR, tfr: TREAD_AR, trl: TREAD_AR, trr: TREAD_AR, tage: 'يُستبدل عند 6 سنوات', twn: 'المواصفة 110–140 نيوتن·م (راجع الشركة المصنعة)', bpf: 'جديد 12 ملم · الحد الأدنى 3 ملم', bpr: 'جديد 10 ملم · الحد الأدنى 3 ملم', bfl: 'جيد حتى 1 % · يُستبدل عند 3 %', bdf: 'الاسمي 28 ملم · الأدنى 26 ملم (مختوم على القرص)', bdr: 'الاسمي 12 ملم · الأدنى 10 ملم (مختوم على القرص)', eol: 'من مؤشر الصيانة · 100 % = زيت جديد', ecf: 'المستهدف −40 °م · يُستبدل فوق −25 °م', bsoh: 'جديدة 100 % · تُستبدل تحت 60 %', sfp: 'الحد الأقصى 30 ملم', swb: 'الحد الأقصى 0.05 ملم', lac: 'جيد حتى 6 °م · عطل فوق 12 °م' };
+const AR_U = { mm: 'ملم', km: 'كم', kPa: 'كيلوباسكال', V: 'فولت', '°C': '°م', '%': '%', yrs: 'سنوات', 'N·m': 'نيوتن·م' };
+export const L = l => l || lang();
+export const itName = (it, l) => L(l) === 'ar' ? AR_N[it.id] || it.n : it.n;
+export const secName = (s, l) => L(l) === 'ar' ? AR_SEC[s.id] || s.n : s.n;
+export const unitL = (u, l) => L(l) === 'ar' ? AR_U[u] || u : u;
+export function spec(it, l) {
+  const ar = L(l) === 'ar';
+  if (ar && AR_SP[it.id]) return AR_SP[it.id];
+  if (!ar && it.sp) return it.sp;
+  const u = unitL(it.u, l);
+  if (it.k === 'r') return ar ? `المواصفة ${it.min}–${it.max} ${u}` : `Spec ${it.min}–${it.max} ${u}`;
+  if (it.k === 'i') return ar ? `كل ${fmt(it.iv)} كم (راجع جدول الشركة المصنعة)` : `Interval ${fmt(it.iv)} km (check OEM schedule)`;
+  if (it.k === 's') return ar ? 'تقدير بصري للتآكل' : 'Visual wear estimate';
+  if (it.k === 'c') return ar ? 'سليم · يحتاج انتباه · عطل' : 'Pass · attention · fail';
+  return ar ? `جديد ${it.nw} ${u} · الحد ${it.lim} ${u}` : `New ${it.nw} ${u} · Limit ${it.lim} ${u}`;
+}
+export const ST = { ok: { t: 'Good', ar: 'جيد', c: 'var(--ok)', rgb: [0, 160, 90] }, mon: { t: 'Monitor', ar: 'مراقبة', c: 'var(--mon)', rgb: [230, 150, 0] }, rep: { t: 'Replace', ar: 'استبدال', c: 'var(--rep)', rgb: [230, 38, 31] }, na: { t: 'N/A', ar: 'لا ينطبق', c: 'var(--mut)', rgb: [120, 128, 140] } };
+export const stLabel = (st, l) => L(l) === 'ar' ? ST[st].ar : ST[st].t;
 export const CHK = { p: 'Pass', a: 'Attention', f: 'Fail' };
+const CHK_AR = { p: 'سليم', a: 'يحتاج انتباه', f: 'عطل' };
+export const chkLabel = (c, l) => L(l) === 'ar' ? CHK_AR[c] : CHK[c];
 
 export function ev(it, val, odo) {
   if (!val) return null; if (val.na) return { w: null, st: 'na' };
@@ -106,13 +137,21 @@ export function ev(it, val, odo) {
   w = clamp(w, 0, 100);
   return { w, st: w >= 80 ? 'rep' : w >= 50 ? 'mon' : 'ok' };
 }
-export const action = (it, e) => !e ? '' : e.st === 'na' ? 'Not applicable' : e.st === 'rep' ? (it.k === 'i' ? 'Overdue · replace now' : 'Replace now') : e.st === 'mon' ? 'Monitor · recheck next service' : 'No action needed';
-export function reading(it, val, odo) {
-  if (!val) return '—'; if (val.na) return 'N/A';
-  if (it.k === 'c') return CHK[val.v] || '—';
-  if (it.k === 's') return val.v === '' || val.v == null ? '—' : `${val.v} % worn`;
-  if (it.k === 'i') { const last = +val.v; return `Last at ${fmt(last)} km · ${fmt(Math.max(0, odo - last))} km ago`; }
-  return val.v === '' || val.v == null ? '—' : `${val.v} ${it.u}`;
+export function action(it, e, l) {
+  if (!e) return ''; const ar = L(l) === 'ar';
+  if (e.st === 'na') return ar ? 'لا ينطبق' : 'Not applicable';
+  if (e.st === 'rep') return it.k === 'i' ? (ar ? 'متأخر · استبدال الآن' : 'Overdue · replace now') : (ar ? 'استبدال الآن' : 'Replace now');
+  if (e.st === 'mon') return ar ? 'مراقبة · إعادة الفحص في الصيانة القادمة' : 'Monitor · recheck next service';
+  return ar ? 'لا يلزم إجراء' : 'No action needed';
+}
+export function reading(it, val, odo, l) {
+  const ar = L(l) === 'ar';
+  if (!val) return '—'; if (val.na) return ar ? 'لا ينطبق' : 'N/A';
+  if (it.k === 'c') return chkLabel(val.v, l) || '—';
+  if (val.v === '' || val.v == null) return '—';
+  if (it.k === 's') return ar ? `تآكل ${val.v} %` : `${val.v} % worn`;
+  if (it.k === 'i') { const last = +val.v, since = fmt(Math.max(0, odo - last)); return ar ? `آخر تغيير عند ${fmt(last)} كم · منذ ${since} كم` : `Last at ${fmt(last)} km · ${since} km ago`; }
+  return `${val.v} ${unitL(it.u, l)}`;
 }
 export function summarize(x) {
   const odo = +(x.vehicle || {}).odo, rows = [], rep = [], mon = []; let sum = 0, n = 0, ok = 0, na = 0, done = 0;
@@ -133,3 +172,5 @@ export function vinInfo(v) {
   if (/[1-9]/.test(c)) year = 2000 + +c; else { const i = YR.indexOf(c); if (i >= 0) year = 2010 + i; }
   return { year, make: WMI[v.slice(0, 3)] || WMI[v.slice(0, 2)] || '' };
 }
+const SU_AR = { pc: 'حبة', set: 'طقم', pair: 'زوج', kit: 'طقم', L: 'لتر', ml: 'مل', kg: 'كجم', m: 'متر' };
+export const stockUnit = (u, l) => L(l) === 'ar' ? SU_AR[u] || u : u;

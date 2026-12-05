@@ -1,6 +1,7 @@
 // Data layer: Supabase when configured, otherwise a demo store in this browser.
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import { newId } from './checklist.js';
+import { lang } from './i18n.js';
 
 export const DB = { insp: {}, appr: {}, profiles: {}, parts: {}, suppliers: {}, pos: {}, moves: [], settings: { workshop: 'Fahas Pro Workshop', phone: '', cur: 'AED' } };
 export const PH = {};
@@ -168,30 +169,31 @@ export async function saveSettings(s) {
 /* ---------- demo sample data ---------- */
 function seed() {
   const s1 = newId(), s2 = newId();
-  const P = (name, sku, category, unit, qty, min, cost, price, sup, links, defQty = 1, location = '') => ({ id: newId(), name, sku, category, unit, qty, reserved: 0, min, cost, price, supplierId: sup, links, defQty, location });
+  const ar = lang() === 'ar';
+  const P = (nm2, sku, category, unit, qty, min, cost, price, sup, links, defQty = 1, location = '') => ({ id: newId(), name: ar ? nm2[1] : nm2[0], sku, category, unit, qty, reserved: 0, min, cost, price, supplierId: sup, links, defQty, location });
   const parts = [
-    P('Brake pad set, front', 'BP-F-221', 'part', 'set', 6, 4, 140, 320, s1, ['bpf'], 1, 'A1'),
-    P('Brake pad set, rear', 'BP-R-118', 'part', 'set', 3, 4, 110, 260, s1, ['bpr'], 1, 'A1'),
-    P('Brake disc, front (pair)', 'BD-F-280', 'part', 'pair', 2, 2, 260, 540, s1, ['bdf'], 1, 'A2'),
-    P('Brake disc, rear (pair)', 'BD-R-260', 'part', 'pair', 1, 2, 220, 460, s1, ['bdr'], 1, 'A2'),
-    P('Tyre 205/55 R16', 'TY-205-55', 'tyre', 'pc', 12, 8, 210, 360, s2, ['tfl', 'tfr', 'trl', 'trr', 'tage'], 1, 'T-rack'),
-    P('Engine oil 5W-30 synthetic', 'OIL-5W30', 'fluid', 'L', 64, 40, 18, 38, s2, ['eol', 'eolv'], 4.5, 'Drum 1'),
-    P('Oil filter', 'OF-115', 'consumable', 'pc', 18, 10, 14, 45, s2, ['eol', 'eolv'], 1, 'B3'),
-    P('Engine air filter', 'AF-302', 'consumable', 'pc', 9, 6, 28, 85, s2, ['eaf'], 1, 'B3'),
-    P('Cabin air filter', 'CF-210', 'consumable', 'pc', 4, 6, 24, 75, s2, ['lcf'], 1, 'B3'),
-    P('Wiper blade set', 'WB-24-18', 'consumable', 'set', 7, 4, 30, 90, s2, ['lwb'], 1, 'B4'),
-    P('Battery 12 V 70 Ah', 'BAT-70', 'battery', 'pc', 3, 3, 290, 520, s1, ['bv', 'bsoh', 'bterm'], 1, 'C1'),
-    P('Coolant, ready-mix', 'CL-RM', 'fluid', 'L', 40, 20, 9, 22, s2, ['ecf', 'ecl', 'icl'], 5, 'Drum 2'),
-    P('Brake fluid DOT 4', 'BF-DOT4', 'fluid', 'L', 6, 5, 22, 55, s1, ['bfl'], 1, 'B1'),
-    P('Spark plug, iridium', 'SP-IR', 'part', 'pc', 16, 8, 32, 70, s1, ['esp', 'isp'], 4, 'B2'),
-    P('Timing belt kit', 'TB-KIT-1', 'part', 'kit', 1, 1, 480, 950, s1, ['itb'], 1, 'C2'),
-    P('Transmission fluid ATF', 'ATF-WS', 'fluid', 'L', 18, 12, 28, 60, s2, ['iatf'], 6, 'Drum 3'),
-    P('Washer fluid', 'WF-1', 'fluid', 'L', 25, 10, 4, 12, s2, ['lwf'], 2, 'Shelf D'),
+    P(['Brake pad set, front', 'طقم فحمات أمامي'], 'BP-F-221', 'part', 'set', 6, 4, 140, 320, s1, ['bpf'], 1, 'A1'),
+    P(['Brake pad set, rear', 'طقم فحمات خلفي'], 'BP-R-118', 'part', 'set', 3, 4, 110, 260, s1, ['bpr'], 1, 'A1'),
+    P(['Brake disc, front (pair)', 'أقراص فرامل أمامية (زوج)'], 'BD-F-280', 'part', 'pair', 2, 2, 260, 540, s1, ['bdf'], 1, 'A2'),
+    P(['Brake disc, rear (pair)', 'أقراص فرامل خلفية (زوج)'], 'BD-R-260', 'part', 'pair', 1, 2, 220, 460, s1, ['bdr'], 1, 'A2'),
+    P(['Tyre 205/55 R16', 'إطار 205/55 R16'], 'TY-205-55', 'tyre', 'pc', 12, 8, 210, 360, s2, ['tfl', 'tfr', 'trl', 'trr', 'tage'], 1, 'T-rack'),
+    P(['Engine oil 5W-30 synthetic', 'زيت محرك 5W-30 صناعي'], 'OIL-5W30', 'fluid', 'L', 64, 40, 18, 38, s2, ['eol', 'eolv'], 4.5, 'Drum 1'),
+    P(['Oil filter', 'فلتر زيت'], 'OF-115', 'consumable', 'pc', 18, 10, 14, 45, s2, ['eol', 'eolv'], 1, 'B3'),
+    P(['Engine air filter', 'فلتر هواء المحرك'], 'AF-302', 'consumable', 'pc', 9, 6, 28, 85, s2, ['eaf'], 1, 'B3'),
+    P(['Cabin air filter', 'فلتر هواء المقصورة'], 'CF-210', 'consumable', 'pc', 4, 6, 24, 75, s2, ['lcf'], 1, 'B3'),
+    P(['Wiper blade set', 'طقم مساحات'], 'WB-24-18', 'consumable', 'set', 7, 4, 30, 90, s2, ['lwb'], 1, 'B4'),
+    P(['Battery 12 V 70 Ah', 'بطارية 12 فولت 70 أمبير'], 'BAT-70', 'battery', 'pc', 3, 3, 290, 520, s1, ['bv', 'bsoh', 'bterm'], 1, 'C1'),
+    P(['Coolant, ready-mix', 'سائل تبريد جاهز'], 'CL-RM', 'fluid', 'L', 40, 20, 9, 22, s2, ['ecf', 'ecl', 'icl'], 5, 'Drum 2'),
+    P(['Brake fluid DOT 4', 'زيت فرامل DOT 4'], 'BF-DOT4', 'fluid', 'L', 6, 5, 22, 55, s1, ['bfl'], 1, 'B1'),
+    P(['Spark plug, iridium', 'شمعة إشعال إيريديوم'], 'SP-IR', 'part', 'pc', 16, 8, 32, 70, s1, ['esp', 'isp'], 4, 'B2'),
+    P(['Timing belt kit', 'طقم سير توقيت'], 'TB-KIT-1', 'part', 'kit', 1, 1, 480, 950, s1, ['itb'], 1, 'C2'),
+    P(['Transmission fluid ATF', 'زيت ناقل حركة ATF'], 'ATF-WS', 'fluid', 'L', 18, 12, 28, 60, s2, ['iatf'], 6, 'Drum 3'),
+    P(['Washer fluid', 'سائل غسيل الزجاج'], 'WF-1', 'fluid', 'L', 25, 10, 4, 12, s2, ['lwf'], 2, 'Shelf D'),
   ];
   return {
     insp: {}, appr: {}, moves: [], pos: {},
     parts: Object.fromEntries(parts.map(p => [p.id, p])),
-    suppliers: { [s1]: { id: s1, name: 'Gulf Auto Parts (sample)', contact: 'Sales desk', phone: '0501111111', email: 'orders@example.com' }, [s2]: { id: s2, name: 'Al Noor Lubricants & Tyres (sample)', contact: 'Rashid', phone: '0502222222', email: 'rashid@example.com' } },
-    settings: { workshop: 'Fahas Pro Workshop', phone: '', cur: 'AED' },
+    suppliers: { [s1]: { id: s1, name: ar ? 'الخليج لقطع غيار السيارات (تجريبي)' : 'Gulf Auto Parts (sample)', contact: 'Sales desk', phone: '0501111111', email: 'orders@example.com' }, [s2]: { id: s2, name: ar ? 'النور للزيوت والإطارات (تجريبي)' : 'Al Noor Lubricants & Tyres (sample)', contact: 'Rashid', phone: '0502222222', email: 'rashid@example.com' } },
+    settings: { workshop: ar ? 'ورشة فحص برو' : 'Fahas Pro Workshop', phone: '', cur: 'AED' },
   };
 }
