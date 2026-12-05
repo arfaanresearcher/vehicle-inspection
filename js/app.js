@@ -6,7 +6,7 @@ import { buildReport, buildBlank, deliver } from './pdf.js';
 import { dashHTML } from './dashboard.js';
 import * as inv from './inventory.js';
 import { BRAND } from './config.js';
-import { t, lang, setLang, locale } from './i18n.js';
+import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const toast = m => { const el = $('#toast'); el.textContent = m; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 3000); };
@@ -19,7 +19,7 @@ const SL = s => t({ progress: 'In progress', pending: 'Awaiting approval', appro
 const typeL = ty => t(ty === 'major' ? 'Major' : 'Minor');
 const jobRef = ref => { const x = DB.insp[ref]; return x ? `${jobNo(x)} · ${x.vehicle.plate}` : ref || ''; };
 const today = () => new Date().toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
-const langBtn = cls => `<button class="${cls}" data-lang="${lang() === 'ar' ? 'en' : 'ar'}" aria-label="${lang() === 'ar' ? 'Switch to English' : 'التبديل إلى العربية'}">${lang() === 'ar' ? 'English' : 'العربية'}</button>`;
+const langBtn = cls => `<button class="${cls} langb" data-lang="${lang() === 'ar' ? 'en' : 'ar'}" aria-label="${lang() === 'ar' ? 'Switch to English' : 'التبديل إلى العربية'}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.8 2.5 15.2 0 18M12 3c-2.5 2.8-2.5 15.2 0 18"/></svg>${lang() === 'ar' ? 'EN' : 'ع'}</button>`;
 
 let view = 'home', jobsTab = 'all', jobsQ = '', curId = null, D = null, stepIx = 0, saveT = null, syncT = null, pendingR = false, authMode = 'in', started = false;
 const EST = {}, CMT = {}, PSEL = {};
@@ -80,7 +80,7 @@ const icon = (k, sz = 24) => `<svg viewBox="0 0 24 24" width="${sz}" height="${s
 function shell(body) {
   const tabs = [['home', 'Home'], ['jobs', 'Jobs'], ['inv', 'Inventory'], ['team', isMgr() ? 'Team' : 'Account']];
   const u = me();
-  return `<header class="appbar"><div class="wrap"><a class="brand" href="index.html"><img src="assets/logo.svg" alt="">${lang() === 'ar' ? `${BRAND.ar} <small>${BRAND.name}</small>` : `${BRAND.name} <small class="ar">${BRAND.ar}</small>`}</a><span class="sp"></span><button class="x ico" data-go="inv" aria-label="${t('Inventory')}" title="${t('Inventory')}">${icon('inv', 20)}</button>${langBtn('x')}<div class="who"><b>${esc(u.name)}</b>${t(isMgr() ? 'Manager' : 'Technician')}</div><button class="x" data-a="signout">${t('Sign out')}</button></div></header>
+  return `<header class="appbar"><div class="wrap"><a class="brand" href="index.html"><img src="assets/logo.svg" alt="">${lang() === 'ar' ? `${BRAND.ar} <small>${BRAND.name}</small>` : `${BRAND.name} <small class="ar">${BRAND.ar}</small>`}</a>${langBtn('x')}<span class="sp"></span><button class="x ico" data-go="inv" aria-label="${t('Inventory')}" title="${t('Inventory')}">${icon('inv', 20)}</button><div class="who"><b>${esc(u.name)}</b>${t(isMgr() ? 'Manager' : 'Technician')}</div><button class="x" data-a="signout">${t('Sign out')}</button></div></header>
   ${isDemo() ? `<div class="demo"><div class="wrap"><b>${t('Demo mode')}</b> ${t('data stays in this browser. View as')} <span class="seg"><button data-role="technician" class="${!isMgr() ? 'on' : ''}">${t('Technician')}</button><button data-role="manager" class="${isMgr() ? 'on' : ''}">${t('Manager')}</button></span></div></div>` : ''}
   <main>${body}</main>
   <nav class="tabbar" aria-label="${t('Main')}"><div class="wrap" style="--n:${tabs.length}">${tabs.map(([k, l]) => `<button data-go="${k}" class="${view === k || (k === 'jobs' && ['detail', 'done'].includes(view)) ? 'on' : ''}">${icon(k)}${t(l)}</button>`).join('')}</div></nav>`;
@@ -403,6 +403,9 @@ document.addEventListener('change', async e => {
   try { const d = await compress(el.files[0]); D.photos[id] = d; const im = card.querySelector('img.ph'); im.src = d; im.hidden = false; saveDraft(); toast(t('Photo added')); } catch (er) { toast(t('Could not read that photo')); }
 });
 function compress(f) { return new Promise((res, rej) => { const img = new Image(), u = URL.createObjectURL(f); img.onload = () => { const k = Math.min(1, 720 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); let q = .7, d = c.toDataURL('image/jpeg', q); while (d.length > 110000 && q > .3) { q -= .1; d = c.toDataURL('image/jpeg', q); } res(d); }; img.onerror = rej; img.src = u; }); }
+
+addEventListener('pageshow', () => { if (reloadLang()) me() ? render() : renderLogin(); });
+addEventListener('storage', e => { if (e.key === 'fp_lang' && reloadLang()) me() ? (view === 'wiz' ? null : render()) : renderLogin(); });
 
 /* ---------- boot ---------- */
 (async () => {

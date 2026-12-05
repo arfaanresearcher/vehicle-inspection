@@ -1,7 +1,7 @@
 // Manager dashboard: live progress of every inspection, approvals queue, technicians, low stock.
 import { DB } from './data.js';
 import { esc, summarize, isToday, ago, scoreCol, stockUnit } from './checklist.js';
-import { t } from './i18n.js';
+import { t, lang } from './i18n.js';
 
 export function dashHTML(c) {
   const L = Object.values(DB.insp), st = x => c.statusOf(x);
@@ -18,7 +18,7 @@ export function dashHTML(c) {
   const tl = Object.values(techs).filter(tc => tc.prog || tc.sub || tc.pend || (DB.profiles[tc.id] || {}).role === 'technician');
   const h = new Date().getHours(), hi = t(h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening');
   const K = (v, l, go, alert) => `<button class="kpi ${alert ? 'alert' : ''}" ${go ? `data-go="${go}"` : ''}><b>${v}</b><span>${t(l)}</span></button>`;
-  return `<div class="top"><div class="wrap"><p>${c.today()}</p><h1>${hi}, ${esc(c.me().name.split(' ')[0])}</h1><p>${t('{a} inspections in progress, {b} waiting for you.', { a: prog.length, b: pend.length })}</p>${c.startBtns()}</div></div>
+  return `<div class="top"><div class="wrap"><p>${c.today()}</p><h1>${hi}${lang() === 'ar' ? '،' : ','} ${esc(c.me().name.split(' ')[0])}</h1><p>${t('{a} inspections in progress, {b} waiting for you.', { a: prog.length, b: pend.length })}</p>${c.startBtns()}</div></div>
   <div class="wrap">
    <div class="kpis">${K(prog.length, 'In progress', 'jobs:progress')}${K(pend.length, 'Awaiting approval', 'jobs:pending', pend.length > 0)}${K(apprToday, 'Approved today', 'jobs:approved')}${K(compToday, 'Completed today', 'jobs:completed')}${K(avg, 'Avg health, 7 days')}${K(low.length, 'Low stock items', 'inv', low.length > 0)}</div>
    <h2 class="sec"><span class="dot"></span> ${t('Live now')}</h2>
