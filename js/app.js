@@ -1,16 +1,16 @@
 // Fahas Pro app shell: login, navigation, inspection wizard, manager review, team. Arabic by default, English toggle.
-import * as data from './data.js?v=202612081546';
-import { DB, getMe, isDemo, local as LS } from './data.js?v=202612081546';
-import { esc, fmt, when, ago, jobNo, isToday, SEC, BY, ST, CHK, inType, itemsFor, secsFor, spec, ev, action, reading, summarize, scoreCol, vinInfo, newId, itName, secName, stLabel, chkLabel, unitL, stockUnit, applyChecklist } from './checklist.js?v=202612081546';
-import { buildReport, buildBlank, deliver } from './pdf.js?v=202612081546';
-import { dashHTML } from './dashboard.js?v=202612081546';
-import * as inv from './inventory.js?v=202612081546';
-import * as su from './setup.js?v=202612081546';
-import * as adm from './admin.js?v=202612081546';
-import { BRAND } from './config.js?v=202612081546';
-import { MAKES, YEARS, modelsFor } from './vehicles.js?v=202612081546';
-import { ccOpts, joinPhone, waNum } from './phone.js?v=202612081546';
-import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js?v=202612081546';
+import * as data from './data.js?v=202612081550';
+import { DB, getMe, isDemo, local as LS } from './data.js?v=202612081550';
+import { esc, fmt, when, ago, jobNo, isToday, SEC, BY, ST, CHK, inType, itemsFor, secsFor, spec, ev, action, reading, summarize, scoreCol, vinInfo, newId, itName, secName, stLabel, chkLabel, unitL, stockUnit, applyChecklist } from './checklist.js?v=202612081550';
+import { buildReport, buildBlank, deliver } from './pdf.js?v=202612081550';
+import { dashHTML } from './dashboard.js?v=202612081550';
+import * as inv from './inventory.js?v=202612081550';
+import * as su from './setup.js?v=202612081550';
+import * as adm from './admin.js?v=202612081550';
+import { BRAND } from './config.js?v=202612081550';
+import { MAKES, YEARS, modelsFor } from './vehicles.js?v=202612081550';
+import { ccOpts, joinPhone, waNum } from './phone.js?v=202612081550';
+import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js?v=202612081550';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const toast = m => { const el = $('#toast'); el.textContent = m; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 3000); };
@@ -387,6 +387,7 @@ function detailHTML() {
   ${flags.length && !prog ? `<p style="text-align:end;margin:10px 0 0">${t('Total estimate')} <b id="tot">${cur} ${fmt(total, 2)}</b></p>` : ''}</div>
   <details class="box"><summary style="cursor:pointer;font-weight:600">${t('All {n} checks', { n: s.total })}</summary><table class="t stack" style="margin-top:10px"><thead><tr><th>${t('Check')}</th><th>${t('Reading')}</th><th class="r">${t('Wear')}</th><th>${t('Status')}</th></tr></thead><tbody>${s.rows.map(r => `<tr><td>${esc(itName(r.it))}</td><td>${esc(reading(r.it, r.val, odo))}</td><td class="r">${r.e && r.e.w != null ? Math.round(r.e.w) + ' %' : '–'}</td><td>${r.e ? `<span class="chip ${r.e.st !== 'na' ? 'c-' + r.e.st : ''}">${stLabel(r.e.st)}</span>` : ''}</td></tr>`).join('')}</tbody></table></details>
   ${edit ? `<div class="box"><h3>${t('Decision')}</h3><label class="fld"><span>${t('Note to owner (printed on the report), or the reason for returning')}</span><textarea id="cmt">${esc(CMT[x.id])}</textarea></label><div class="acts"><button class="btn okb" data-a="approve">${t('Approve & send to owner')}</button><button class="btn danger" data-a="return">${t('Return to technician')}</button></div><p class="note-s">${t('Approving reserves the selected parts in stock and builds the PDF report.')}</p></div>` : ''}
+  ${x.submittedAt ? `<div class="box"><h3>${t('Inspection report')}</h3><p class="note-s" style="margin-top:0">${t(st === 'approved' || st === 'completed' ? 'Approved report, ready for the owner.' : 'Preview of the report. It is marked "Awaiting approval" until a manager approves it.')}</p><div class="acts"><button class="btn pri" data-a="viewpdf" data-l="en">${t('View PDF (English)')}</button><button class="btn" data-a="viewpdf" data-l="ar">${t('View PDF (Arabic)')}</button></div></div>` : ''}
   ${st === 'approved' || st === 'completed' ? reportActs(x, s) : ''}
   ${st === 'returned' && x.techId === me().id ? `<div class="box"><button class="btn pri" data-a="fix">${t('Fix & resubmit')}</button></div>` : ''}
   <div style="height:40px"></div></div>`;
@@ -417,6 +418,16 @@ async function decide(dec, btn) {
   catch (e) { if (btn) btn.disabled = false; return toast(e && e.message ? e.message : t('Could not save the decision')); }
   delete PSEL[x.id]; render(); window.scrollTo(0, 0);
   toast(t(dec === 'approved' ? 'Approved. Tap “Send PDF report” to send it to the owner.' : 'Returned to the technician'));
+}
+// Open the report PDF in a new tab (the tab is opened first so phones don't block it).
+async function viewPDF(x, l) {
+  if (!window.jspdf) return toast(t('PDF tools are still loading, try again in a moment'));
+  const w = window.open('', '_blank'); if (w) w.document.write(`<p style="font:16px system-ui;padding:24px">${t('Building the PDF…')}</p>`);
+  try {
+    const blob = await buildReport(x, nm, l === 'ar' ? 'ar' : 'en'), url = URL.createObjectURL(blob);
+    if (w) w.location.href = url; else { const a = document.createElement('a'); a.href = url; a.download = `Inspection ${x.vehicle.plate} ${jobNo(x)}.pdf`; document.body.appendChild(a); a.click(); a.remove(); }
+    setTimeout(() => URL.revokeObjectURL(url), 120000);
+  } catch (e) { console.error(e); if (w) w.close(); toast(t('Could not build the PDF')); }
 }
 async function sendPDF(x) {
   if (!window.jspdf) return toast(t('PDF tools are still loading, try again in a moment'));
@@ -480,6 +491,7 @@ document.addEventListener('click', async e => {
     case 'approve': return decide('approved', el);
     case 'return': return decide('returned', el);
     case 'pdf': return sendPDF(DB.insp[curId]);
+    case 'viewpdf': return viewPDF(DB.insp[curId], el.dataset.l);
     case 'copymsg': { const x = DB.insp[curId]; try { await navigator.clipboard.writeText(ownerMsg(x, summarize(x))); toast(t('Message copied')); } catch (er) { toast(t('Copy is not allowed here')); } return; }
     case 'complete': try { el.disabled = true; await data.completeJob(curId); toast(t('Job completed')); } catch (er) { el.disabled = false; toast(er.message || t('Could not complete')); } return;
     case 'fix': case 'resume-server': { const x = DB.insp[curId]; D = { ...structuredClone(x), photos: {}, confirm: false, techId: x.techId }; delete D.status; stepIx = 0; for (const pid of x.photoIds || []) { const p = await data.getPhoto(x.id + '__' + pid); if (p) D.photos[pid] = p; } saveDraft(); return go('wiz'); }

@@ -1,9 +1,9 @@
 // Admin → Workshops: add and edit workshops, and set each workshop's checklist and inventory categories.
-import * as data from './data.js?v=202612081546';
-import { DB } from './data.js?v=202612081546';
-import { esc, SECTIONS, defaultChecklist, itName, secName, spec, unitL } from './checklist.js?v=202612081546';
-import { DEF_CATS } from './inventory.js?v=202612081546';
-import { t, lang } from './i18n.js?v=202612081546';
+import * as data from './data.js?v=202612081550';
+import { DB } from './data.js?v=202612081550';
+import { esc, SECTIONS, defaultChecklist, itName, secName, spec, unitL } from './checklist.js?v=202612081550';
+import { DEF_CATS } from './inventory.js?v=202612081550';
+import { t, lang } from './i18n.js?v=202612081550';
 
 let C, sub = 'details', view = 'major', W = null, Wcats = null, open = {}, editIt = null, editBr = null, dirty = false;
 export const init = c => { C = c; };
