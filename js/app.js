@@ -1,13 +1,13 @@
 // Fahas Pro app shell: login, navigation, inspection wizard, manager review, team. Arabic by default, English toggle.
-import * as data from './data.js?v=202612052151';
-import { DB, getMe, isDemo, local as LS } from './data.js?v=202612052151';
-import { esc, fmt, when, ago, jobNo, isToday, SEC, BY, ST, CHK, inType, itemsFor, secsFor, spec, ev, action, reading, summarize, scoreCol, vinInfo, newId, itName, secName, stLabel, chkLabel, unitL, stockUnit } from './checklist.js?v=202612052151';
-import { buildReport, buildBlank, deliver } from './pdf.js?v=202612052151';
-import { dashHTML } from './dashboard.js?v=202612052151';
-import * as inv from './inventory.js?v=202612052151';
-import * as adm from './admin.js?v=202612052151';
-import { BRAND } from './config.js?v=202612052151';
-import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js?v=202612052151';
+import * as data from './data.js?v=202612081214';
+import { DB, getMe, isDemo, local as LS } from './data.js?v=202612081214';
+import { esc, fmt, when, ago, jobNo, isToday, SEC, BY, ST, CHK, inType, itemsFor, secsFor, spec, ev, action, reading, summarize, scoreCol, vinInfo, newId, itName, secName, stLabel, chkLabel, unitL, stockUnit } from './checklist.js?v=202612081214';
+import { buildReport, buildBlank, deliver } from './pdf.js?v=202612081214';
+import { dashHTML } from './dashboard.js?v=202612081214';
+import * as inv from './inventory.js?v=202612081214';
+import * as adm from './admin.js?v=202612081214';
+import { BRAND } from './config.js?v=202612081214';
+import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js?v=202612081214';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const toast = m => { const el = $('#toast'); el.textContent = m; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 3000); };
@@ -77,6 +77,10 @@ function renderLogin(msg = '') {
   $('#auth').addEventListener('submit', async e => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); Object.keys(f).forEach(k => f[k] = String(f[k]).trim());
     const err = x => { $('#aerr').textContent = x; };
+    const need = m === 'setup' ? ['workshop', 'name', 'email', 'pw'] : m === 'up' ? ['name', 'email', 'phone', 'pw'] : ['email'];
+    e.target.querySelectorAll('.bad').forEach(el => el.classList.remove('bad'));
+    const miss = need.filter(k => !f[k]);
+    if (miss.length) { miss.forEach(k => { const el = e.target.querySelector(`[name="${k}"]`); if (el) el.classList.add('bad'); }); const first = e.target.querySelector(`[name="${miss[0]}"]`); if (first) { first.scrollIntoView({ behavior: 'smooth', block: 'center' }); first.focus({ preventScroll: true }); } const lbl = first && first.closest('label') && first.closest('label').querySelector('span'); return err(t('Fill in the fields marked *') + (lbl ? ' — ' + lbl.textContent.replace('*', '').trim() : '')); }
     if (!f.email) return err(t('Enter your email'));
     const b = e.target.querySelector('[type=submit]'); b.disabled = true;
     try {
