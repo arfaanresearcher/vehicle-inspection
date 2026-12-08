@@ -1,11 +1,14 @@
 // Admin page: approvals, people and roles, workshop settings, data export, system information.
-import * as data from './data.js?v=202612081458';
-import { DB } from './data.js?v=202612081458';
-import { esc, when, ago, summarize, jobNo, itName, stockUnit } from './checklist.js?v=202612081458';
-import { t } from './i18n.js?v=202612081458';
-import { ccOpts, joinPhone, waNum } from './phone.js?v=202612081458';
+import * as data from './data.js?v=202612081505';
+import { DB } from './data.js?v=202612081505';
+import { esc, when, ago, summarize, jobNo, itName, stockUnit } from './checklist.js?v=202612081505';
+import { t } from './i18n.js?v=202612081505';
+import * as su from './setup.js?v=202612081505';
+import { ccOpts, joinPhone, waNum } from './phone.js?v=202612081505';
 
 let C, tab = 'approvals', lastStaff = null;
+const multi = () => Object.keys(DB.branches).length > 1;
+const brOpts = sel => Object.values(DB.branches).map(b => `<option value="${esc(b.id)}" ${(sel || 'main') === b.id ? 'selected' : ''}>${esc(b.name || '')}</option>`).join('');
 const SPECS = ['General mechanic', 'Brakes & suspension', 'Electrical & A/C', 'Tyres & alignment', 'Engine & transmission', 'Body & paint'];
 const appUrl = () => location.origin + location.pathname.replace(/[^/]*$/, '') + 'app.html';
 const pinLink = (p, loginId) => `${appUrl()}?pin=${encodeURIComponent(loginId)}&n=${encodeURIComponent(String(p.name || '').split(' ')[0])}`;
@@ -29,6 +32,7 @@ function addStaffBox() {
   return `<div class="box"><h3>${t('Add a technician or manager')}</h3><p class="note-s" style="margin-top:0">${t('They get a link and a 6-digit PIN on WhatsApp. No email or registration needed.')} ${t('Leave the mobile empty to make a trial account.')}</p>
   <form id="addstaff" novalidate><div class="g2"><label class="fld"><span>${t('Full name')} <i>*</i></span><input name="name" autocomplete="off"></label><label class="fld"><span>${t('Role')}</span><select name="role"><option value="technician">${t('Technician')}</option><option value="manager">${t('Manager')}</option></select></label></div>
   <label class="fld"><span>${t('Mobile (WhatsApp)')}</span><div class="phw"><select name="cc" aria-label="${t('Country code')}" dir="ltr">${ccOpts('+971')}</select><input name="phone" type="tel" inputmode="tel" dir="ltr" placeholder="50 123 4567" autocomplete="off"></div></label>
+  ${multi() ? `<label class="fld"><span>${t('Workshop')}</span><select name="branchId">${brOpts(data.branch())}</select></label>` : ''}
   <div class="g2"><label class="fld"><span>${t('Employee ID')}</span><input name="empId" dir="ltr" placeholder="T-001"></label><label class="fld"><span>${t('Specialty')}</span><select name="specialty">${SPECS.map(x => `<option value="${x}">${t(x)}</option>`).join('')}</select></label></div>
   <div class="err" id="aserr"></div><button class="btn pri" data-ad="addstaff" type="button">${t('Add and get PIN')}</button></form>${staffResult()}</div>`;
 }
@@ -38,7 +42,7 @@ const statusL = s => t({ active: 'Active', pending: 'Pending', rejected: 'Reject
 const detail = p => [p.phone && `<span dir="ltr">${esc(p.phone)}</span>`, p.empId && esc(p.empId), p.specialty && esc(t(p.specialty)), p.branch && esc(p.branch)].filter(Boolean).join(' · ');
 
 // People this viewer may approve: admins approve everyone, managers approve technicians.
-export const pendingFor = () => Object.values(DB.profiles).filter(p => p.status === 'pending' && (C.isAdmin() || p.role === 'technician'));
+export const pendingFor = () => Object.values(DB.profiles).filter(p => p.status === 'pending' && (C.isAdmin() || (p.role === 'technician' && (p.branchId || 'main') === data.branch())));
 
 export function pendingCard(p, canPickRole) {
   return `<div class="pcard"><div class="m"><b>${esc(p.name)}</b><small dir="ltr" style="text-align:start">${esc(p.email)}</small><small>${detail(p)}</small><small>${t('Registered {ago} as {role}', { ago: ago(p.requestedAt), role: roleL(p.role) })}</small></div>
@@ -49,26 +53,28 @@ export function adminHTML() {
   const ppl = Object.values(DB.profiles), pend = pendingFor();
   const act = ppl.filter(p => p.status === 'active');
   const L = Object.values(DB.insp), month = L.filter(x => x.submittedAt && new Date(x.submittedAt).getMonth() === new Date().getMonth() && new Date(x.submittedAt).getFullYear() === new Date().getFullYear());
-  const tabs = [['approvals', `${t('Approvals')}${pend.length ? ` (${pend.length})` : ''}`], ['people', t('People & roles')], ['workshop', t('Workshop')], ['data', t('Data & system')]];
+  const tabs = [['approvals', `${t('Approvals')}${pend.length ? ` (${pend.length})` : ''}`], ['people', t('People & roles')], ['workshops', t('Workshops & checklist')], ['data', t('Data & system')]];
   const K = (v, l, alert) => `<div class="kpi ${alert ? 'alert' : ''}"><b>${v}</b><span>${t(l)}</span></div>`;
   let body = '';
   if (tab === 'approvals') body = pend.length ? pend.map(p => pendingCard(p, true)).join('') : `<div class="empty">${t('No registrations waiting. New technicians and managers appear here after they register.')}</div>`;
   else if (tab === 'people') {
     const order = { admin: 0, manager: 1, technician: 2 };
-    body = addStaffBox() + `<div class="box scroll" style="padding:4px 14px"><table class="t stack"><thead><tr><th>${t('Name')}</th><th>${t('Details')}</th><th>${t('Role')}</th><th>${t('Status')}</th></tr></thead><tbody>${ppl.filter(p => p.status !== 'pending' && !p.replacedBy).sort((a, b) => order[a.role] - order[b.role] || a.name.localeCompare(b.name)).map(p => {
+    body = addStaffBox() + `<div class="box scroll" style="padding:4px 14px"><table class="t stack"><thead><tr><th>${t('Name')}</th><th>${t('Details')}</th><th>${t('Role')}</th>${multi() ? `<th>${t('Workshop')}</th>` : ''}<th>${t('Status')}</th></tr></thead><tbody>${ppl.filter(p => p.status !== 'pending' && !p.replacedBy).sort((a, b) => order[a.role] - order[b.role] || a.name.localeCompare(b.name)).map(p => {
       const self = p.id === C.me().id;
       const quick = !self && p.status === 'active' ? `<div class="acts" style="margin-top:6px">${p.phone ? `<a class="btn mini wab" href="${esc(waLink(p, t('Hi {name}', { name: String(p.name).split(' ')[0] })))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}${p.pinLogin ? pinCtl(p) : ''}</div>` : '';
       return `<tr><td><b>${esc(p.name)}</b><br><small dir="ltr" class="note-s">${esc(p.pinLogin ? (p.phone || t('Login ID') + ': ' + p.loginId) : p.email)}</small>${quick}</td><td><small>${detail(p) || '–'}</small></td>
       <td>${self ? roleL(p.role) : `<select data-arole-set="${esc(p.id)}"><option value="technician" ${p.role === 'technician' ? 'selected' : ''}>${t('Technician')}</option><option value="manager" ${p.role === 'manager' ? 'selected' : ''}>${t('Manager')}</option><option value="admin" ${p.role === 'admin' ? 'selected' : ''}>${t('Admin')}</option></select>`}</td>
+      ${multi() ? `<td>${p.role === 'admin' ? `<small>${t('All workshops')}</small>` : `<select data-abranch="${esc(p.id)}">${brOpts(p.branchId)}</select>`}</td>` : ''}
       <td>${self ? statusL(p.status) : `<select data-astatus="${esc(p.id)}"><option value="active" ${p.status === 'active' ? 'selected' : ''}>${t('Active')}</option><option value="disabled" ${p.status === 'disabled' ? 'selected' : ''}>${t('Disabled')}</option><option value="rejected" ${p.status === 'rejected' ? 'selected' : ''}>${t('Rejected')}</option></select>`}</td></tr>`;
     }).join('')}</tbody></table></div>
     <div class="box"><h3>${t('Or let people register themselves')}</h3><p class="note-s" style="margin-top:0">${t('Send this link. People choose Technician or Manager when they register, and appear under Approvals.')}</p><b dir="ltr" style="word-break:break-all">${esc(location.origin + location.pathname.replace(/[^/]*$/, '') + 'app.html')}</b><div style="margin-top:10px"><button class="btn" data-a="copylink">${t('Copy link')}</button></div></div>`;
   }
-  else if (tab === 'workshop') body = `<div class="box"><h3>${t('Workshop details on reports')}</h3><div class="g2"><label class="fld"><span>${t('Workshop name')}</span><input data-set="workshop" value="${esc(DB.settings.workshop)}"></label><label class="fld"><span>${t('Workshop phone')}</span><input data-set="phone" value="${esc(DB.settings.phone)}" inputmode="tel" dir="ltr"></label><label class="fld"><span>${t('Currency')}</span><input data-set="cur" value="${esc(DB.settings.cur)}" maxlength="4" dir="ltr"></label></div><button class="btn pri" data-a="saveset">${t('Save')}</button></div>`;
+  else if (tab === 'workshops') body = su.html();
+  else if (tab === 'workshop_old') body = `<div class="box"><h3>${t('Workshop details on reports')}</h3><div class="g2"><label class="fld"><span>${t('Workshop name')}</span><input data-set="workshop" value="${esc(DB.settings.workshop)}"></label><label class="fld"><span>${t('Workshop phone')}</span><input data-set="phone" value="${esc(DB.settings.phone)}" inputmode="tel" dir="ltr"></label><label class="fld"><span>${t('Currency')}</span><input data-set="cur" value="${esc(DB.settings.cur)}" maxlength="4" dir="ltr"></label></div><button class="btn pri" data-a="saveset">${t('Save')}</button></div>`;
   else body = `<div class="box"><h3>${t('Export data (CSV for Excel)')}</h3><div class="acts"><button class="btn" data-ad="csv" data-k="insp">${t('Inspections')}</button><button class="btn" data-ad="csv" data-k="parts">${t('Inventory')}</button><button class="btn" data-ad="csv" data-k="users">${t('People')}</button></div></div>
     <div class="box"><h3>${t('System')}</h3><div class="kv"><span>${t('Mode')}</span><b>${data.isDemo() ? t('Demo (this browser only)') : 'Firebase · fahas-pro'}</b><span>${t('Database location')}</span><b>me-central1 (Doha)</b><span>${t('Website')}</span><b dir="ltr" style="text-align:start">${esc(location.host)}</b><span>${t('Inspections')}</span><b>${L.length}</b><span>${t('Stock items')}</span><b>${Object.keys(DB.parts).length}</b></div>
     <div class="acts" style="margin-top:12px"><a class="btn" href="https://console.firebase.google.com/project/fahas-pro/overview" target="_blank" rel="noopener">${t('Firebase console')}</a><a class="btn" href="https://github.com/arfaanresearcher/vehicle-inspection" target="_blank" rel="noopener">${t('Code on GitHub')}</a></div></div>`;
-  return `<div class="top"><div class="wrap"><p>${esc(DB.settings.workshop || '')}</p><h1>${t('Admin')}</h1><p>${t('Approve people, set roles and keep the workshop details right.')}</p></div></div>
+  return `<div class="top"><div class="wrap"><div class="tophead"><p>${esc(DB.settings.workshop || '')}</p>${su.switcher()}</div><h1>${t('Admin')}</h1><p>${t('Approve people, set roles and keep the workshop details right.')}</p></div></div>
   <div class="wrap"><div class="kpis">${K(pend.length, 'Waiting for approval', pend.length > 0)}${K(act.filter(p => p.role === 'technician').length, 'Active technicians')}${K(act.filter(p => p.role !== 'technician').length, 'Managers & admins')}${K(month.length, 'Inspections this month')}${K(L.filter(x => C.statusOf(x) === 'pending').length, 'Jobs awaiting approval')}${K(Object.values(DB.parts).filter(p => p.qty - p.reserved < p.min).length, 'Low stock items')}</div>
   <div class="tabs">${tabs.map(([k, l]) => `<button data-ad="tab" data-k="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>${body}<div style="height:30px"></div></div>`;
 }
@@ -127,6 +133,7 @@ export async function click(el, d) {
 export async function change(el) {
   try {
     if (el.dataset.aroleSet) { await data.updateUser(el.dataset.aroleSet, { role: el.value }); C.toast(t('Role updated')); return true; }
+    if (el.dataset.abranch) { await data.updateUser(el.dataset.abranch, { branchId: el.value }); C.toast(t('Moved to {ws}', { ws: (DB.branches[el.value] || {}).name || '' })); return true; }
     if (el.dataset.astatus) { await data.updateUser(el.dataset.astatus, { status: el.value }); C.toast(t('Status updated')); return true; }
   } catch (e) { C.toast(e.message || t('Could not save')); C.render(); return true; }
   return false;

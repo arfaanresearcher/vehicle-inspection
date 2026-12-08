@@ -1,15 +1,16 @@
 // Fahas Pro app shell: login, navigation, inspection wizard, manager review, team. Arabic by default, English toggle.
-import * as data from './data.js?v=202612081458';
-import { DB, getMe, isDemo, local as LS } from './data.js?v=202612081458';
-import { esc, fmt, when, ago, jobNo, isToday, SEC, BY, ST, CHK, inType, itemsFor, secsFor, spec, ev, action, reading, summarize, scoreCol, vinInfo, newId, itName, secName, stLabel, chkLabel, unitL, stockUnit } from './checklist.js?v=202612081458';
-import { buildReport, buildBlank, deliver } from './pdf.js?v=202612081458';
-import { dashHTML } from './dashboard.js?v=202612081458';
-import * as inv from './inventory.js?v=202612081458';
-import * as adm from './admin.js?v=202612081458';
-import { BRAND } from './config.js?v=202612081458';
-import { MAKES, YEARS, modelsFor } from './vehicles.js?v=202612081458';
-import { ccOpts, joinPhone, waNum } from './phone.js?v=202612081458';
-import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js?v=202612081458';
+import * as data from './data.js?v=202612081505';
+import { DB, getMe, isDemo, local as LS } from './data.js?v=202612081505';
+import { esc, fmt, when, ago, jobNo, isToday, SEC, BY, ST, CHK, inType, itemsFor, secsFor, spec, ev, action, reading, summarize, scoreCol, vinInfo, newId, itName, secName, stLabel, chkLabel, unitL, stockUnit, applyChecklist } from './checklist.js?v=202612081505';
+import { buildReport, buildBlank, deliver } from './pdf.js?v=202612081505';
+import { dashHTML } from './dashboard.js?v=202612081505';
+import * as inv from './inventory.js?v=202612081505';
+import * as su from './setup.js?v=202612081505';
+import * as adm from './admin.js?v=202612081505';
+import { BRAND } from './config.js?v=202612081505';
+import { MAKES, YEARS, modelsFor } from './vehicles.js?v=202612081505';
+import { ccOpts, joinPhone, waNum } from './phone.js?v=202612081505';
+import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js?v=202612081505';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const toast = m => { const el = $('#toast'); el.textContent = m; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 3000); };
@@ -32,7 +33,7 @@ let pinUser = LS.get('fp_pin', null);
 const EST = {}, CMT = {}, PSEL = {};
 
 const ctx = { isMgr, isAdmin, me, nm, statusOf, toast, render: () => render(), jobRef, count: ty => itemsFor(ty).length, rowHTML: x => rowHTML(x), typeL };
-inv.init(ctx); adm.init(ctx);
+inv.init(ctx); adm.init(ctx); su.init(ctx);
 
 /* ---------- sign in, registration, first-time setup, waiting for approval ---------- */
 const ROLE_INFO = {
@@ -79,6 +80,7 @@ function renderLogin(msg = '') {
     body = `<button type="button" class="mini" data-auth="up">${t('← Change role')}</button><h2 style="margin-top:10px">${t(regRole === 'manager' ? 'Register as a manager' : 'Register as a technician')}</h2><p class="note-s" style="margin-top:0">${t(r.desc)}</p>
     ${FLD('name', 'Full name', 'autocomplete="name" required', 1)}${FLD('email', 'Email', 'type="email" autocomplete="email" inputmode="email" dir="ltr" required', 1)}${PHF('phone', 'Mobile', 1)}
     ${regRole === 'technician' ? `<div class="g2">${FLD('empId', 'Employee ID', 'dir="ltr" placeholder="T-001"')}<label class="fld"><span>${t('Specialty')}</span><select name="specialty">${SPECIALTIES.map(s => `<option value="${s}">${t(s)}</option>`).join('')}</select></label></div>` : FLD('branch', 'Branch or department', 'placeholder="' + t('e.g. Service reception') + '"')}
+    ${Object.keys(DB.branches).length > 1 ? `<label class="fld"><span>${t('Workshop')}</span><select name="branchId">${Object.values(DB.branches).map(b => `<option value="${esc(b.id)}">${esc(b.name || '')}</option>`).join('')}</select></label>` : ''}
     ${FLD('pw', 'Password', 'type="password" autocomplete="new-password" minlength="6" dir="ltr" required', 1)}`;
   } else if (m === 'setup') body = `<h2>${t('Set up your workshop')}</h2><p class="note-s" style="margin-top:0">${t('This creates the admin account. It is only done once; everyone else registers and you approve them.')}</p>
     <h3 class="sub">${t('Workshop')}</h3>${FLD('workshop', 'Workshop name', 'required', 1)}${PHF('wphone', 'Workshop phone')}${FLD('cur', 'Currency', 'value="AED" maxlength="4" dir="ltr"')}
@@ -198,6 +200,7 @@ function render() {
   else if (view === 'inv') body = inv.html();
   else if (view === 'team') body = teamHTML();
   else if (view === 'admin') body = isAdmin() ? adm.adminHTML() : dashHTML(ctx);
+  if (isAdmin() && view !== 'admin' && Object.keys(DB.branches).length > 1) body = body.replace('<div class="top"><div class="wrap">', `<div class="top"><div class="wrap"><div class="brbar">${su.switcher()}</div>`);
   root.innerHTML = shell(body);
   animate();
   if (view === 'detail') afterDetail();
@@ -245,7 +248,7 @@ const stepName = (k, l) => k === 'veh' ? t('Vehicle & owner', null, l) : k === '
 const g = p => p.split('.').reduce((o, k) => o == null ? o : o[k], D) ?? '';
 const pctOf = x => { const s = summarize(x); return Math.round(s.done / s.total * 100); };
 function newDraft(type) {
-  D = { id: newId().replace(/-/g, '').slice(0, 16), rev: 0, type, createdAt: Date.now(), techId: me().id, vehicle: { plate: '', make: '', model: '', year: '', vin: '', odo: '', fuel: 'Petrol' }, owner: { name: '', cc: '+971', phone: '', email: '', lang: lang() }, items: {}, photos: {}, notes: '', confirm: false };
+  D = { id: newId().replace(/-/g, '').slice(0, 16), rev: 0, branchId: data.branch(), type, createdAt: Date.now(), techId: me().id, vehicle: { plate: '', make: '', model: '', year: '', vin: '', odo: '', fuel: 'Petrol' }, owner: { name: '', cc: '+971', phone: '', email: '', lang: lang() }, items: {}, photos: {}, notes: '', confirm: false };
   stepIx = 0; saveDraft(); go('wiz');
 }
 function saveDraft() {
@@ -342,7 +345,7 @@ async function submit() {
   if (!D.confirm) return toast(t('Tick the confirmation first'));
   const btn = $('[data-a=submit]'); btn.disabled = true; btn.textContent = t('Sending…');
   clearTimeout(syncT); clearTimeout(saveT);
-  const doc = { id: D.id, rev: (D.rev || 0) + 1, type: D.type, status: 'submitted', progress: 100, step: t('Submitted'), createdAt: D.createdAt, submittedAt: Date.now(), vehicle: D.vehicle, owner: D.owner, items: D.items, notes: D.notes, photoIds: Object.keys(D.photos), techId: D.techId || me().id };
+  const doc = { id: D.id, rev: (D.rev || 0) + 1, type: D.type, status: 'submitted', progress: 100, step: t('Submitted'), createdAt: D.createdAt, submittedAt: Date.now(), vehicle: D.vehicle, owner: D.owner, items: D.items, notes: D.notes, photoIds: Object.keys(D.photos), techId: D.techId || me().id, branchId: D.branchId || data.branch(), ck: itemsFor(D.type).map(i => i.id) };
   try { await data.saveInspection(doc, D.photos); LS.del('fp_draft'); curId = doc.id; D = null; go('done'); }
   catch (e) { btn.disabled = false; btn.textContent = t('Submit for approval'); toast(t('Could not send. Check your connection and try again.')); }
 }
@@ -452,6 +455,7 @@ document.addEventListener('click', async e => {
   if (d.lang) { setLang(d.lang); if (D) saveDraft(); return render(); }
   if (view === 'inv' && d.iv) { await inv.click(el, d); return; }
   if (d.ad) { await adm.click(el, d); return; }
+  if (d.su) { await su.click(el, d); return; }
   if (d.go) { const [v, f] = d.go.split(':'); if (v === 'jobs' && f) jobsTab = f; if (v === 'inv') inv.reset(); return go(v); }
   if (d.new) return newDraft(d.new);
   if ('resume' in d) { D = LS.get('fp_draft', null); if (!D) return; stepIx = D.step || 0; return go('wiz'); }
@@ -489,6 +493,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('input', e => {
   const el = e.target; if (!me()) return;
   if (view === 'inv' && inv.input(el)) return;
+  if (su.input(el)) return;
   if (el.id === 'jq') { jobsQ = el.value; const pos = el.selectionStart; render(); const n = $('#jq'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (er) { } return; }
   const card = el.closest('.it');
   if (el.dataset.f) {
@@ -512,6 +517,7 @@ document.addEventListener('change', async e => {
   const el = e.target; if (!me()) return;
   if (el.id === 'conf') { D.confirm = el.checked; return saveDraft(); }
   if (await adm.change(el)) return;
+  if (await su.change(el)) return;
   if (el.dataset.roleOf) { try { await data.setRole(el.dataset.roleOf, el.value); toast(t('Role updated')); } catch (er) { toast(er.message || t('Could not change role')); } return; }
   if (el.type !== 'file' || !el.files[0]) return;
   const card = el.closest('.it'), id = card.dataset.id;
@@ -525,6 +531,7 @@ addEventListener('storage', e => { if (e.key === 'fp_lang2' && reloadLang()) me(
 /* ---------- boot ---------- */
 (async () => {
   await data.init();
+  data.onConfig(s => applyChecklist(s.ck));
   let u = null; try { u = await data.session(); } catch (e) { }
   adminExists = await data.hasAdmin();
   if (!adminExists && !u) authMode = 'setup';

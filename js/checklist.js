@@ -1,5 +1,5 @@
 // Checklist definitions, metric specs and wear maths. Edit specs here to match OEM data.
-import { lang, locale } from './i18n.js?v=202612081458';
+import { lang, locale } from './i18n.js?v=202612081505';
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export const fmt = (n, d = 0) => Number(n || 0).toLocaleString('en-GB', { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -85,9 +85,21 @@ export const ALL = [];
 SECTIONS.forEach(s => { s.items = s.items.map(([id, n, k, o, l]) => { const it = { id, n, k, l, sec: s.id, ...o }; ALL.push(it); return it; }); });
 export const BY = Object.fromEntries(ALL.map(i => [i.id, i]));
 export const SEC = Object.fromEntries(SECTIONS.map(s => [s.id, s]));
-export const inType = (i, t) => t === 'major' || i.l === 1;
+// Each workshop can change the checklist (admin → Workshops → Checklist). Tests are switched off, never deleted,
+// so older reports still show every check they had.
+const DEF = JSON.parse(JSON.stringify(SECTIONS));
+export const defaultChecklist = () => JSON.parse(JSON.stringify(DEF));
+export function applyChecklist(ck) {
+  const src = Array.isArray(ck) && ck.length ? ck : DEF;
+  SECTIONS.length = 0; ALL.length = 0;
+  src.forEach(s0 => {
+    const s = { ...s0, items: [] }; SECTIONS.push(s); SEC[s.id] = s;
+    (s0.items || []).forEach(i0 => { const it = { ...i0, sec: s.id, off: !!(i0.off || s0.off) }; s.items.push(it); BY[it.id] = it; if (!it.off) ALL.push(it); });
+  });
+}
+export const inType = (i, t) => !i.off && (t === 'major' || i.l === 1);
 export const itemsFor = t => ALL.filter(i => inType(i, t));
-export const secsFor = t => SECTIONS.filter(s => s.items.some(i => inType(i, t)));
+export const secsFor = t => SECTIONS.filter(s => !s.off && s.items.some(i => inType(i, t)));
 const AR_SEC = { tyr: 'الإطارات والعجلات', brk: 'الفرامل', eng: 'المحرك والسوائل', bat: 'البطارية والكهرباء', sus: 'التوجيه والتعليق', cab: 'الأضواء والمساحات والمقصورة', und: 'أسفل الهيكل والعادم', int: 'فترات الصيانة', rd: 'تجربة القيادة' };
 const AR_N = { tfl: 'عمق مداس الإطار، أمامي يسار', tfr: 'عمق مداس الإطار، أمامي يمين', trl: 'عمق مداس الإطار، خلفي يسار', trr: 'عمق مداس الإطار، خلفي يمين', tpr: 'ضغط الإطارات على البارد (أقل إطار)', tsp: 'الإطار الاحتياطي أو عدة الإصلاح', tage: 'عمر الإطار من تاريخ التصنيع', twn: 'عزم ربط صواميل العجلات',
   bpf: 'فحمات الفرامل، أمامي', bpr: 'فحمات الفرامل، خلفي', bfl: 'نسبة الرطوبة في زيت الفرامل', bhb: 'عمل فرامل اليد', bdf: 'سماكة أقراص الفرامل، أمامي', bdr: 'سماكة أقراص الفرامل، خلفي', bln: 'خطوط وخراطيم الفرامل',
@@ -102,12 +114,13 @@ const TREAD_AR = 'جديد 8 ملم · الحد القانوني 1.6 ملم';
 const AR_SP = { tfl: TREAD_AR, tfr: TREAD_AR, trl: TREAD_AR, trr: TREAD_AR, tage: 'يُستبدل عند 6 سنوات', twn: 'المواصفة 110–140 نيوتن·م (راجع الشركة المصنعة)', bpf: 'جديد 12 ملم · الحد الأدنى 3 ملم', bpr: 'جديد 10 ملم · الحد الأدنى 3 ملم', bfl: 'جيد حتى 1 % · يُستبدل عند 3 %', bdf: 'الاسمي 28 ملم · الأدنى 26 ملم (مختوم على القرص)', bdr: 'الاسمي 12 ملم · الأدنى 10 ملم (مختوم على القرص)', eol: 'من مؤشر الصيانة · 100 % = زيت جديد', ecf: 'المستهدف −40 °م · يُستبدل فوق −25 °م', bsoh: 'جديدة 100 % · تُستبدل تحت 60 %', sfp: 'الحد الأقصى 30 ملم', swb: 'الحد الأقصى 0.05 ملم', lac: 'جيد حتى 6 °م · عطل فوق 12 °م' };
 const AR_U = { mm: 'ملم', km: 'كم', kPa: 'كيلوباسكال', V: 'فولت', '°C': '°م', '%': '%', yrs: 'سنوات', 'N·m': 'نيوتن·م' };
 export const L = l => l || lang();
-export const itName = (it, l) => L(l) === 'ar' ? AR_N[it.id] || it.n : it.n;
-export const secName = (s, l) => L(l) === 'ar' ? AR_SEC[s.id] || s.n : s.n;
+export const itName = (it, l) => L(l) === 'ar' ? it.ar || AR_N[it.id] || it.n : it.n;
+export const secName = (s, l) => L(l) === 'ar' ? s.ar || AR_SEC[s.id] || s.n : s.n;
 export const unitL = (u, l) => L(l) === 'ar' ? AR_U[u] || u : u;
 export function spec(it, l) {
   const ar = L(l) === 'ar';
-  if (ar && AR_SP[it.id]) return AR_SP[it.id];
+  if (ar && it.spAr) return it.spAr;
+  if (ar && AR_SP[it.id] && !it.custom && !it.edited) return AR_SP[it.id];
   if (!ar && it.sp) return it.sp;
   const u = unitL(it.u, l);
   if (it.k === 'r') return ar ? `المواصفة ${it.min}–${it.max} ${u}` : `Spec ${it.min}–${it.max} ${u}`;
@@ -155,7 +168,7 @@ export function reading(it, val, odo, l) {
 }
 export function summarize(x) {
   const odo = +(x.vehicle || {}).odo, rows = [], rep = [], mon = []; let sum = 0, n = 0, ok = 0, na = 0, done = 0;
-  itemsFor(x.type).forEach(it => {
+  (Array.isArray(x.ck) ? x.ck.map(id => BY[id]).filter(Boolean) : itemsFor(x.type)).forEach(it => {
     const val = (x.items || {})[it.id], e = ev(it, val, odo), r = { it, val, e }; rows.push(r);
     if (e) { done++; if (e.st === 'na') na++; else { sum += e.w; n++; if (e.st === 'rep') rep.push(r); else if (e.st === 'mon') mon.push(r); else ok++; } }
   });

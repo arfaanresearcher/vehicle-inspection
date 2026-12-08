@@ -1,9 +1,9 @@
 // Data layer: Google Firebase (Auth + Firestore) when configured, otherwise a demo store in this browser.
-import { FIREBASE_CONFIG } from './config.js?v=202612081458';
-import { newId } from './checklist.js?v=202612081458';
-import { lang } from './i18n.js?v=202612081458';
+import { FIREBASE_CONFIG } from './config.js?v=202612081505';
+import { newId } from './checklist.js?v=202612081505';
+import { lang } from './i18n.js?v=202612081505';
 
-export const DB = { insp: {}, appr: {}, profiles: {}, pins: {}, parts: {}, suppliers: {}, pos: {}, moves: [], settings: { workshop: 'Fahas Pro Workshop', phone: '', cur: 'AED' } };
+export const DB = { insp: {}, appr: {}, profiles: {}, pins: {}, branches: {}, parts: {}, suppliers: {}, pos: {}, moves: [], settings: { workshop: 'Fahas Pro Workshop', phone: '', cur: 'AED' } };
 export const PH = {};
 let fb = null, auth = null, fs = null, me = null;
 const subs = [], unsubs = [];
@@ -19,6 +19,12 @@ const LS = {
   del(k) { try { localStorage.removeItem(k); } catch (e) { } },
 };
 export const local = LS;
+// Current workshop (branch). Admins switch between workshops; everyone else works in the one they are assigned to.
+let BR = LS.get('fp_branch', 'main') || 'main', MAIN = {}, BRDOC = {};
+export const branch = () => BR;
+export const branchName = id => ((DB.branches[id || BR] || {}).name) || (id === 'main' || (!id && BR === 'main') ? (MAIN.workshop || DB.settings.workshop) : '') || 'Workshop';
+export function setBranch(id) { BR = id || 'main'; LS.set('fp_branch', BR); }
+const dbKey = () => BR === 'main' ? 'fp_db' : 'fp_db_' + BR;
 const clean = o => JSON.parse(JSON.stringify(o)); // Firestore rejects undefined values
 const col = n => fs.collection(n);
 const friendly = e => {
@@ -48,7 +54,7 @@ export async function init() {
   }
   return fs ? 'firebase' : 'demo';
 }
-const profileOf = (id, d) => ({ id, name: d.name || d.email || 'User', email: d.email || '', role: d.role || 'technician', status: d.status || 'active', phone: d.phone || '', empId: d.empId || '', specialty: d.specialty || '', branch: d.branch || '', loginId: d.loginId || '', pinLogin: !!d.pinLogin, replacedBy: d.replacedBy || '', requestedAt: d.requestedAt || d.createdAt || null });
+const profileOf = (id, d) => ({ branchId: d.branchId || 'main', id, name: d.name || d.email || 'User', email: d.email || '', role: d.role || 'technician', status: d.status || 'active', phone: d.phone || '', empId: d.empId || '', specialty: d.specialty || '', branch: d.branch || '', loginId: d.loginId || '', pinLogin: !!d.pinLogin, replacedBy: d.replacedBy || '', requestedAt: d.requestedAt || d.createdAt || null });
 async function loadMe(u) {
   const s = await col('users').doc(u.uid).get();
   if (!s.exists) { me = { id: u.uid, email: u.email, name: u.displayName || u.email.split('@')[0], role: 'technician', status: 'none' }; return me; }
@@ -59,6 +65,7 @@ async function loadMe(u) {
 export async function hasAdmin() {
   if (!fs) return true;
   col('settings').doc('main').get().then(s => { if (s.exists) DB.settings = { ...DB.settings, ...s.data(), _loaded: true }; }).catch(() => { });
+  col('branches').get().then(s => { DB.branches = toMap(s); }).catch(() => { });
   try { return (await col('meta').doc('bootstrap').get()).exists; } catch (e) { return true; }
 }
 export async function session() {
@@ -76,7 +83,7 @@ export const signUp = wrap(async (email, pw, p) => {
   const r = await auth.createUserWithEmailAndPassword(email, pw);
   if (p.name) await r.user.updateProfile({ displayName: p.name }).catch(() => { });
   const role = p.role === 'manager' ? 'manager' : 'technician';
-  await col('users').doc(r.user.uid).set(clean({ name: p.name, email, role, status: 'pending', phone: p.phone || '', empId: p.empId || '', specialty: p.specialty || '', branch: p.branch || '', requestedAt: Date.now(), createdAt: Date.now() }));
+  await col('users').doc(r.user.uid).set(clean({ name: p.name, email, role, status: 'pending', phone: p.phone || '', empId: p.empId || '', specialty: p.specialty || '', branch: p.branch || '', branchId: p.branchId || 'main', requestedAt: Date.now(), createdAt: Date.now() }));
   return loadMe(r.user);
 });
 // PIN sign-in: staff added by an admin sign in with a link (their login ID) and a 6-digit PIN.
@@ -96,7 +103,7 @@ export const addStaff = wrap(async p => {
   const role = p.role === 'manager' ? 'manager' : 'technician';
   const pd = String(p.phone || '').replace(/\D/g, '').slice(-9), loginId = (pd ? 's' + pd + '-' : 'trial-') + Math.random().toString(36).slice(2, pd ? 6 : 8);
   const pin = String(100000 + rnd(900000));
-  const prof = clean({ name: p.name, email: pinEmail(loginId), role, phone: p.phone || '', empId: p.empId || '', specialty: p.specialty || '', branch: p.branch || '', loginId, pinLogin: true, addedBy: me && me.id, requestedAt: Date.now(), createdAt: Date.now() });
+  const prof = clean({ name: p.name, email: pinEmail(loginId), role, phone: p.phone || '', empId: p.empId || '', specialty: p.specialty || '', branch: p.branch || '', loginId, pinLogin: true, branchId: p.branchId || BR, addedBy: me && me.id, requestedAt: Date.now(), createdAt: Date.now() });
   if (!fs) { const id = 'demo-' + loginId; DB.profiles[id] = { id, ...prof, status: 'active' }; DB.pins[id] = { pin, loginId }; saveDemoUsers(); emit(); return { id, loginId, pin }; }
   // A second Firebase app creates the account so the admin stays signed in.
   const sec = window.firebase.apps.find(a => a.name === 'staff') || window.firebase.initializeApp(FIREBASE_CONFIG, 'staff');
@@ -133,6 +140,7 @@ export const setupWorkshop = wrap(async (email, pw, p) => {
   b.set(col('meta').doc('bootstrap'), { by: r.user.uid, at: Date.now() });
   await b.commit();
   await col('settings').doc('main').set(clean({ workshop: p.workshop, phone: p.wphone || '', cur: p.cur || 'AED' }), { merge: true });
+  await col('branches').doc('main').set(clean({ name: p.workshop, phone: p.wphone || '', cur: p.cur || 'AED', createdAt: Date.now() }), { merge: true }).catch(() => { });
   return loadMe(r.user);
 });
 // Live updates to my own account (approval, role change).
@@ -151,12 +159,16 @@ export async function signOut() { unsubs.splice(0).forEach(f => f()); if (fs) aw
 export function setDemoRole(role) { if (me && !fs) { me.role = role; me.status = 'active'; LS.set('fp_demo_user', me); DB.profiles[me.id] = { ...DB.profiles[me.id], id: me.id, name: me.name, role, status: 'active' }; } }
 
 /* ---------- loading & live updates ---------- */
-const saveDemo = () => { const { insp, appr, parts, suppliers, pos, moves, settings } = DB; LS.set('fp_db', { insp, appr, parts, suppliers, pos, moves, settings }); };
+const saveDemo = () => { const { insp, appr, parts, suppliers, pos, moves, settings } = DB; LS.set(dbKey(), { insp, appr, parts, suppliers, pos, moves, settings }); LS.set('fp_branches', DB.branches); };
 const toMap = s => Object.fromEntries(s.docs.map(d => [d.id, { ...d.data(), id: d.id }]));
 export async function start() {
   if (!fs) {
-    const saved = LS.get('fp_db', null);
-    Object.assign(DB, saved || seed());
+    DB.branches = LS.get('fp_branches', null) || { main: { id: 'main', name: 'Fahas Pro Workshop', createdAt: Date.now() } };
+    if (me.role !== 'admin') BR = (me.branchId && DB.branches[me.branchId]) ? me.branchId : 'main';
+    if (!DB.branches[BR]) BR = 'main';
+    const saved = LS.get(dbKey(), null);
+    Object.assign(DB, { insp: {}, appr: {}, parts: {}, suppliers: {}, pos: {}, moves: [], settings: { workshop: DB.branches[BR].name, phone: '', cur: 'AED' } }, saved || (BR === 'main' ? seed() : {}));
+    applyBranchConfig();
     Object.assign(PH, LS.get('fp_ph', {}));
     DB.profiles = { ...LS.get('fp_demo_users', demoUsers()), [me.id]: { id: me.id, name: me.name, email: me.email, role: me.role, status: 'active' } };
     if (!saved) saveDemo();
@@ -164,25 +176,62 @@ export async function start() {
   }
   unsubs.splice(0).forEach(f => f());
   const mgr = me.role === 'manager' || me.role === 'admin';
+  if (me.role === 'admin') { try { await ensureBranches(); } catch (e) { console.warn('workshops setup', e); } }
+  else BR = me.branchId || 'main';
+  Object.assign(DB, { insp: {}, appr: {}, parts: {}, suppliers: {}, pos: {}, moves: [] });
+  const inBr = c => col(c).where('branchId', '==', BR);
   const L = (q, fn) => new Promise(res => { let first = true; unsubs.push(q.onSnapshot(s => { fn(s); emit(); if (first) { first = false; res(); } }, () => { if (first) { first = false; res(); } })); });
   await Promise.all([
-    L(mgr ? col('inspections') : col('inspections').where('techId', '==', me.id), s => { DB.insp = toMap(s); }),
-    L(mgr ? col('approvals') : col('approvals').where('techId', '==', me.id), s => { DB.appr = toMap(s); }),
+    L(mgr ? inBr('inspections') : col('inspections').where('techId', '==', me.id), s => { DB.insp = toMap(s); }),
+    L(mgr ? inBr('approvals') : col('approvals').where('techId', '==', me.id), s => { DB.appr = toMap(s); }),
+    L(col('branches'), s => { DB.branches = toMap(s); BRDOC = DB.branches[BR] || {}; mergeSettings(); }),
     L(col('users'), s => { DB.profiles = Object.fromEntries(s.docs.map(d => [d.id, profileOf(d.id, d.data())])); }),
-    L(col('parts'), s => { DB.parts = toMap(s); }),
-    L(col('suppliers'), s => { DB.suppliers = toMap(s); }),
-    L(col('pos'), s => { DB.pos = toMap(s); }),
-    L(col('moves').orderBy('at', 'desc').limit(200), s => { DB.moves = s.docs.map(d => ({ ...d.data(), id: d.id })); }),
-    L(col('settings').doc('main'), s => { if (s.exists) DB.settings = { ...DB.settings, ...s.data() }; }),
+    L(inBr('parts'), s => { DB.parts = toMap(s); }),
+    L(inBr('suppliers'), s => { DB.suppliers = toMap(s); }),
+    L(inBr('pos'), s => { DB.pos = toMap(s); }),
+    L(inBr('moves'), s => { DB.moves = s.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => b.at - a.at).slice(0, 300); }),
+    L(col('settings').doc('main'), s => { MAIN = s.exists ? s.data() : {}; mergeSettings(); }),
     ...(me.role === 'admin' ? [L(col('pins'), s => { DB.pins = toMap(s); })] : []),
   ]);
   emit();
 }
 
+// Workshop details and its checklist/inventory setup = company defaults + this workshop's own settings.
+function mergeSettings() { DB.settings = { workshop: 'Fahas Pro Workshop', phone: '', cur: 'AED', ...MAIN, ...BRDOC, workshop: BRDOC.name || MAIN.workshop || 'Fahas Pro Workshop' }; applyBranchConfig(); }
+let cfgHook = null;
+export const onConfig = f => { cfgHook = f; };
+function applyBranchConfig() { if (cfgHook) cfgHook(DB.settings); }
+// First admin visit after the upgrade: make the first workshop and tag existing records with it.
+async function ensureBranches() {
+  const bs = await col('branches').get();
+  if (bs.empty) {
+    const m = (await col('settings').doc('main').get()).data() || {};
+    await col('branches').doc('main').set(clean({ name: m.workshop || 'Fahas Pro Workshop', phone: m.phone || '', cur: m.cur || 'AED', createdAt: Date.now() }));
+  }
+  if (!(await col('meta').doc('branches').get()).exists) {
+    for (const c of ['inspections', 'approvals', 'parts', 'suppliers', 'pos', 'moves']) {
+      const snap = await col(c).get(); let b = fs.batch(), n = 0;
+      for (const d of snap.docs) { if (d.data().branchId) continue; b.update(d.ref, { branchId: 'main' }); if (++n % 400 === 0) { await b.commit(); b = fs.batch(); } }
+      if (n % 400) await b.commit();
+    }
+    await col('meta').doc('branches').set({ at: Date.now(), by: me.id });
+  }
+  const all = (await col('branches').get()).docs.map(d => d.id);
+  if (!all.includes(BR)) BR = 'main';
+}
+export const saveBranch = wrap(async b => {
+  const isNew = !b.id; if (isNew) b.id = newId().replace(/-/g, '').slice(0, 12);
+  const d = clean({ name: b.name, phone: b.phone || '', address: b.address || '', trn: b.trn || '', cur: b.cur || 'AED', ...(isNew ? { createdAt: Date.now() } : {}) });
+  if (fs) await col('branches').doc(b.id).set(d, { merge: true });
+  else { DB.branches[b.id] = { ...(DB.branches[b.id] || {}), ...d, id: b.id }; if (b.id === BR) DB.settings = { ...DB.settings, ...d, workshop: d.name }; saveDemo(); emit(); }
+  return b;
+});
+export const deleteBranch = wrap(async id => { if (id === 'main') throw new Error('The first workshop cannot be deleted'); if (fs) await col('branches').doc(id).delete(); else { delete DB.branches[id]; LS.del('fp_db_' + id); saveDemo(); emit(); } });
+
 /* ---------- inspections ---------- */
 export async function syncDraft(x) {
   if (!fs) { DB.insp[x.id] = { ...x, updatedAt: Date.now() }; saveDemo(); return; }
-  await col('inspections').doc(x.id).set(clean({ ...x, updatedAt: Date.now() }));
+  await col('inspections').doc(x.id).set(clean({ ...x, branchId: x.branchId || BR, updatedAt: Date.now() }));
 }
 export const saveInspection = wrap(async (x, photos) => {
   if (!fs) {
@@ -191,14 +240,14 @@ export const saveInspection = wrap(async (x, photos) => {
     saveDemo(); LS.set('fp_ph', PH); emit(); return;
   }
   for (const [k, d] of Object.entries(photos || {})) { await col('photos').doc(x.id + '__' + k).set({ inspectionId: x.id, techId: x.techId, data: d }); PH[x.id + '__' + k] = d; }
-  await col('inspections').doc(x.id).set(clean({ ...x, updatedAt: Date.now() }));
+  await col('inspections').doc(x.id).set(clean({ ...x, branchId: x.branchId || BR, updatedAt: Date.now() }));
 });
 export async function getPhoto(key) {
   if (key in PH) return PH[key]; if (!fs) return null;
   try { const s = await col('photos').doc(key).get(); PH[key] = s.exists ? s.data().data : null; } catch (e) { PH[key] = null; }
   return PH[key];
 }
-const move = (tx, partId, qty, kind, ref) => tx.set(col('moves').doc(), { partId, qty, kind, ref: ref || '', by: me.id, at: Date.now() });
+const move = (tx, partId, qty, kind, ref) => tx.set(col('moves').doc(), { partId, qty, kind, ref: ref || '', by: me.id, at: Date.now(), branchId: BR });
 export const decide = wrap(async (id, rev, decision, comment, est, parts) => {
   if (fs) {
     await fs.runTransaction(async tx => {
@@ -207,7 +256,7 @@ export const decide = wrap(async (id, rev, decision, comment, est, parts) => {
       const insp = DB.insp[id] || {};
       const pRefs = decision === 'approved' ? parts.map(l => col('parts').doc(l.part_id)) : [];
       const pSnaps = []; for (const r of pRefs) pSnaps.push(await tx.get(r));
-      tx.set(aRef, clean({ id, rev, decision, comment, est, parts: decision === 'approved' ? parts : [], by: me.id, at: Date.now(), completedAt: null, techId: insp.techId || null }));
+      tx.set(aRef, clean({ id, rev, decision, comment, est, parts: decision === 'approved' ? parts : [], by: me.id, at: Date.now(), completedAt: null, techId: insp.techId || null, branchId: insp.branchId || BR }));
       pSnaps.forEach((s, i) => { if (!s.exists) return; const l = parts[i]; tx.update(pRefs[i], { reserved: (+s.data().reserved || 0) + +l.qty }); move(tx, l.part_id, +l.qty, 'reserve', id); });
     });
     return;
@@ -239,7 +288,7 @@ export const savePart = wrap(async (p, initialQty) => {
   const isNew = !p.id; if (isNew) p.id = newId();
   if (fs) {
     const ref = col('parts').doc(p.id);
-    if (isNew) { const b = fs.batch(); b.set(ref, { ...partFields(p), qty: +initialQty || 0, reserved: 0 }); if (+initialQty) b.set(col('moves').doc(), { partId: p.id, qty: +initialQty, kind: 'adjust', ref: lang() === 'ar' ? 'رصيد افتتاحي' : 'Opening stock', by: me.id, at: Date.now() }); await b.commit(); }
+    if (isNew) { const b = fs.batch(); b.set(ref, { ...partFields(p), qty: +initialQty || 0, reserved: 0, branchId: BR }); if (+initialQty) b.set(col('moves').doc(), { partId: p.id, qty: +initialQty, kind: 'adjust', ref: lang() === 'ar' ? 'رصيد افتتاحي' : 'Opening stock', by: me.id, at: Date.now(), branchId: BR }); await b.commit(); }
     else await ref.update(partFields(p));
     return p;
   }
@@ -253,14 +302,14 @@ export const adjustStock = wrap(async (id, delta, note) => {
 });
 export const saveSupplier = wrap(async s => {
   if (!s.id) s.id = newId();
-  if (fs) await col('suppliers').doc(s.id).set(clean({ name: s.name, contact: s.contact || '', phone: s.phone || '', email: s.email || '' }));
+  if (fs) await col('suppliers').doc(s.id).set(clean({ name: s.name, contact: s.contact || '', phone: s.phone || '', email: s.email || '', branchId: s.branchId || BR }));
   else { DB.suppliers[s.id] = s; saveDemo(); emit(); }
   return s;
 });
 export const deleteSupplier = wrap(async id => { if (fs) await col('suppliers').doc(id).delete(); else { delete DB.suppliers[id]; saveDemo(); emit(); } });
 export const savePO = wrap(async po => {
   if (!po.id) po.id = newId();
-  const d = clean({ ref: po.ref, supplierId: po.supplierId || null, status: po.status, lines: po.lines, createdAt: po.createdAt || Date.now(), receivedAt: po.receivedAt || null });
+  const d = clean({ ref: po.ref, supplierId: po.supplierId || null, status: po.status, lines: po.lines, createdAt: po.createdAt || Date.now(), receivedAt: po.receivedAt || null, branchId: po.branchId || BR });
   if (fs) await col('pos').doc(po.id).set(d); else { DB.pos[po.id] = { ...d, id: po.id }; saveDemo(); emit(); }
   return po;
 });
@@ -291,8 +340,10 @@ export const updateUser = wrap(async (id, patch) => {
 });
 export const setRole = (id, role) => updateUser(id, { role });
 export const saveSettings = wrap(async s => {
-  if (fs) await col('settings').doc('main').set(clean(s), { merge: true });
-  DB.settings = { ...DB.settings, ...s }; if (!fs) saveDemo(); emit();
+  const d = { ...s }; if ('workshop' in d) { d.name = d.workshop; delete d.workshop; }
+  if (fs) { await col('branches').doc(BR).set(clean(d), { merge: true }); if (BR === 'main' && s.workshop) await col('settings').doc('main').set({ workshop: s.workshop }, { merge: true }).catch(() => { }); }
+  else { DB.branches[BR] = { ...(DB.branches[BR] || {}), ...d }; }
+  DB.settings = { ...DB.settings, ...s }; applyBranchConfig(); if (!fs) saveDemo(); emit();
 });
 
 /* ---------- demo sample data ---------- */

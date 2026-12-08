@@ -1,16 +1,19 @@
 // Inventory: stock (parts, fluids, consumables, tyres, batteries), suppliers, purchase orders, movements.
-import * as data from './data.js?v=202612081458';
-import { DB } from './data.js?v=202612081458';
-import { esc, fmt, when, SECTIONS, clamp, itName, secName, stockUnit } from './checklist.js?v=202612081458';
-import { t } from './i18n.js?v=202612081458';
+import * as data from './data.js?v=202612081505';
+import { DB } from './data.js?v=202612081505';
+import { esc, fmt, when, SECTIONS, clamp, itName, secName, stockUnit } from './checklist.js?v=202612081505';
+import { t, lang } from './i18n.js?v=202612081505';
 
 let C, tab = 'stock', q = '', cat = 'all', ep = null, es = null, epo = null, arm = null, po = null;
 export const init = c => { C = c; };
 export const reset = () => { ep = es = epo = arm = null; };
 const avail = p => p.qty - p.reserved;
 const isLow = p => avail(p) < p.min;
-const CATS = { part: 'Parts', fluid: 'Fluids', consumable: 'Consumables', tyre: 'Tyres', battery: 'Batteries' };
-const cat_ = k => t(CATS[k]);
+// Stock categories: defaults, or the workshop's own list (admin → Workshops → Inventory).
+export const DEF_CATS = [{ id: 'part', n: 'Parts' }, { id: 'fluid', n: 'Fluids' }, { id: 'consumable', n: 'Consumables' }, { id: 'tyre', n: 'Tyres' }, { id: 'battery', n: 'Batteries' }];
+export const catList = () => (Array.isArray(DB.settings.invCats) && DB.settings.invCats.length ? DB.settings.invCats : DEF_CATS).filter(c => !c.off);
+const catAll = () => Array.isArray(DB.settings.invCats) && DB.settings.invCats.length ? DB.settings.invCats : DEF_CATS;
+const cat_ = k => { const c = catAll().find(x => x.id === k); return !c ? (k || '') : (lang() === 'ar' && c.ar) ? c.ar : t(c.n); };
 const UNITS = ['pc', 'set', 'pair', 'kit', 'L', 'ml', 'kg', 'm'];
 const cur = () => esc(DB.settings.cur);
 const n2 = v => fmt(v, Number.isInteger(+v) ? 0 : 2);
@@ -36,14 +39,14 @@ function stockList(low, mgr) {
   const term = q.trim().toLowerCase();
   const list = Object.values(DB.parts).filter(p => (cat === 'all' || (cat === 'low' ? isLow(p) : p.category === cat)) && (!term || (p.name + ' ' + p.sku + ' ' + p.location).toLowerCase().includes(term))).sort((a, b) => (isLow(b) - isLow(a)) || a.name.localeCompare(b.name));
   return `<div class="srch"><input type="search" data-iv-q placeholder="${t('Search name, SKU or shelf')}" value="${esc(q)}" aria-label="${t('Search stock')}">${mgr ? `<button class="btn pri" data-iv="newpart">${t('Add item')}</button>` : ''}</div>
-  <div class="tabs">${[['all', t('All')], ['low', `${t('Low')} (${low.length})`], ...Object.keys(CATS).map(k => [k, cat_(k)])].map(([k, l]) => `<button data-iv="cat" data-k="${k}" class="${cat === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+  <div class="tabs">${[['all', t('All')], ['low', `${t('Low')} (${low.length})`], ...catList().map(c => [c.id, cat_(c.id)])].map(([k, l]) => `<button data-iv="cat" data-k="${k}" class="${cat === k ? 'on' : ''}">${l}</button>`).join('')}</div>
   ${low.length && mgr ? `<div class="lowb"><div class="m"><b>${t('{n} items below minimum', { n: low.length })}</b><br><span style="font-size:13px">${esc(low.slice(0, 4).map(p => p.name).join(', '))}${low.length > 4 ? '…' : ''}</span></div><button class="btn" data-iv="autopo">${t('Draft orders')}</button></div>` : ''}
   ${list.length ? list.map((p, i) => { const a = avail(p), w = clamp(a / Math.max(p.min * 2, 1) * 100, 0, 100), col = isLow(p) ? 'var(--rep)' : a < p.min * 1.5 ? 'var(--mon)' : 'var(--ok)';
     return `<button class="row" data-iv="part" data-id="${esc(p.id)}" style="animation-delay:${Math.min(i, 10) * 30}ms"><span class="m"><b>${esc(p.name)}</b><small>${esc([p.sku, cat_(p.category), p.location].filter(Boolean).join(' · '))}${p.reserved ? ` · ${t('{n} reserved', { n: n2(p.reserved) })}` : ''} · ${cur()} ${fmt(p.price, 2)}</small></span><span class="lv"><i data-w="${w}" style="background:${col}"></i></span><span class="qty" style="color:${isLow(p) ? 'var(--rep)' : 'inherit'}">${n2(a)} ${esc(stockUnit(p.unit))}</span></button>`; }).join('') : `<div class="empty">${Object.keys(DB.parts).length ? t('Nothing matches.') : t('No stock items yet.') + (mgr ? ' ' + t('Add your first part, fluid or consumable.') : '')}</div>`}`;
 }
 
 function partForm() {
-  const mgr = C.isMgr(), isNew = ep === 'new', p = isNew ? { name: '', sku: '', category: 'part', unit: 'pc', min: 0, defQty: 1, cost: 0, price: 0, supplierId: '', links: [], location: '' } : DB.parts[ep];
+  const mgr = C.isMgr(), isNew = ep === 'new', p = isNew ? { name: '', sku: '', category: (catList()[0] || {}).id || 'part', unit: 'pc', min: 0, defQty: 1, cost: 0, price: 0, supplierId: '', links: [], location: '' } : DB.parts[ep];
   if (!p) { ep = null; return stockList([], mgr); }
   const dis = mgr ? '' : 'disabled';
   const F = (k, l, v, a = '') => `<label class="fld"><span>${t(l)}</span><input data-pf="${k}" value="${esc(v)}" ${a} ${dis}></label>`;
@@ -52,7 +55,7 @@ function partForm() {
   <div class="box"><h3>${isNew ? t('New stock item') : esc(p.name)}</h3>
   ${!isNew ? `<div class="kv" style="margin-bottom:12px"><span>${t('On hand')}</span><b>${n2(p.qty)} ${esc(stockUnit(p.unit))}</b><span>${t('Reserved for jobs')}</span><b>${n2(p.reserved)} ${esc(stockUnit(p.unit))}</b><span>${t('Available')}</span><b style="color:${isLow(p) ? 'var(--rep)' : 'inherit'}">${n2(avail(p))} ${esc(stockUnit(p.unit))}${isLow(p) ? ' · ' + t('below minimum') : ''}</b></div>` : ''}
   ${F('name', 'Name *', p.name, 'required')}
-  <div class="g3">${F('sku', 'SKU / part no.', p.sku)}<label class="fld"><span>${t('Category')}</span><select data-pf="category" ${dis}>${Object.keys(CATS).map(k => `<option value="${k}" ${p.category === k ? 'selected' : ''}>${cat_(k)}</option>`).join('')}</select></label><label class="fld"><span>${t('Unit')}</span><select data-pf="unit" ${dis}>${UNITS.map(u => `<option value="${u}" ${p.unit === u ? 'selected' : ''}>${stockUnit(u)}</option>`).join('')}</select></label></div>
+  <div class="g3">${F('sku', 'SKU / part no.', p.sku)}<label class="fld"><span>${t('Category')}</span><select data-pf="category" ${dis}>${catList().map(c => c.id).map(k => `<option value="${k}" ${p.category === k ? 'selected' : ''}>${cat_(k)}</option>`).join('')}</select></label><label class="fld"><span>${t('Unit')}</span><select data-pf="unit" ${dis}>${UNITS.map(u => `<option value="${u}" ${p.unit === u ? 'selected' : ''}>${stockUnit(u)}</option>`).join('')}</select></label></div>
   <div class="g3">${F('min', 'Minimum stock', p.min, 'inputmode="decimal"')}${F('defQty', 'Qty used per job', p.defQty, 'inputmode="decimal"')}${isNew ? F('qty0', 'Opening stock', 0, 'inputmode="decimal"') : F('location', 'Shelf / location', p.location)}</div>
   <div class="g3">${F('cost', `${t('Cost')} (${cur()})`, p.cost, 'inputmode="decimal"')}${F('price', `${t('Selling price')} (${cur()})`, p.price, 'inputmode="decimal"')}<label class="fld"><span>${t('Supplier')}</span><select data-pf="supplierId" ${dis}><option value="">${t('None')}</option>${Object.values(DB.suppliers).map(s => `<option value="${esc(s.id)}" ${p.supplierId === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label></div>
   ${isNew ? F('location', 'Shelf / location', p.location) : ''}

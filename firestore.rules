@@ -68,6 +68,16 @@ service cloud.firestore {
     match /moves/{id} {
       allow read: if active();
       allow create: if isMgr();
+      allow update: if isMgr();
     }
+
+    // Workshops (branches). Names are readable on the sign-in page so new staff can pick theirs.
+    // Admins add or delete workshops; managers can edit their workshop's details, checklist and categories.
+    match /branches/{id} {
+      allow read: if true;
+      allow create, delete: if isAdmin();
+      allow update: if isMgr();
+    }
+    match /meta/branches { allow read: if signedIn(); allow write: if isAdmin(); }
   }
 }
