@@ -155,6 +155,7 @@ export const AR = {
   "or with email": "أو بالبريد الإلكتروني",
   "Enter your mobile number": "أدخل رقم جوالك",
   "This number is not set up for PIN sign-in. Ask your admin to add you.": "هذا الرقم غير مُعدّ للدخول برمز PIN. اطلب من المسؤول إضافتك.",
+  "Enter your mobile number, or your login ID if you have no mobile (trial accounts).": "أدخل رقم جوالك، أو معرّف الدخول إن لم يكن لديك جوال (الحسابات التجريبية).",
   'Fill in the fields marked *': 'املأ الحقول المعلّمة بـ *',
   'Fix & resubmit': 'التصحيح وإعادة الإرسال',
   'Fluids': 'السوائل',

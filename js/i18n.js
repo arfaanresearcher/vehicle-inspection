@@ -1,5 +1,5 @@
 // Language: English (default) and Arabic. t('English text', {vars}) returns the current language.
-import { AR } from './strings-ar.js?v=202612081442';
+import { AR } from './strings-ar.js?v=202612081444';
 
 const KEY = 'fp_lang2';
 let LANG = 'en';

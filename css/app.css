@@ -269,3 +269,4 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .pincta{width:100%;display:flex;align-items:center;gap:12px;text-align:start;padding:12px 14px;min-height:64px;margin:6px 0 4px;border:1.5px solid #0a5cff;background:#0a5cff14;border-radius:14px;color:inherit}
 .pincta span{display:flex;flex-direction:column;gap:2px}.pincta small{color:var(--mut);font-weight:400}
 .orline{display:flex;align-items:center;gap:10px;color:var(--mut);font-size:13px;margin:14px 0 6px}.orline:before,.orline:after{content:"";flex:1;border-top:1px solid var(--line)}
+.lidbox summary{cursor:pointer;color:var(--pri,#0a5cff);font-weight:600}

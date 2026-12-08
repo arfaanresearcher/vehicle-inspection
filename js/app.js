@@ -1,14 +1,14 @@
 // Fahas Pro app shell: login, navigation, inspection wizard, manager review, team. Arabic by default, English toggle.
-import * as data from './data.js?v=202612081442';
-import { DB, getMe, isDemo, local as LS } from './data.js?v=202612081442';
-import { esc, fmt, when, ago, jobNo, isToday, SEC, BY, ST, CHK, inType, itemsFor, secsFor, spec, ev, action, reading, summarize, scoreCol, vinInfo, newId, itName, secName, stLabel, chkLabel, unitL, stockUnit } from './checklist.js?v=202612081442';
-import { buildReport, buildBlank, deliver } from './pdf.js?v=202612081442';
-import { dashHTML } from './dashboard.js?v=202612081442';
-import * as inv from './inventory.js?v=202612081442';
-import * as adm from './admin.js?v=202612081442';
-import { BRAND } from './config.js?v=202612081442';
-import { ccOpts, joinPhone, waNum } from './phone.js?v=202612081442';
-import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js?v=202612081442';
+import * as data from './data.js?v=202612081444';
+import { DB, getMe, isDemo, local as LS } from './data.js?v=202612081444';
+import { esc, fmt, when, ago, jobNo, isToday, SEC, BY, ST, CHK, inType, itemsFor, secsFor, spec, ev, action, reading, summarize, scoreCol, vinInfo, newId, itName, secName, stLabel, chkLabel, unitL, stockUnit } from './checklist.js?v=202612081444';
+import { buildReport, buildBlank, deliver } from './pdf.js?v=202612081444';
+import { dashHTML } from './dashboard.js?v=202612081444';
+import * as inv from './inventory.js?v=202612081444';
+import * as adm from './admin.js?v=202612081444';
+import { BRAND } from './config.js?v=202612081444';
+import { ccOpts, joinPhone, waNum } from './phone.js?v=202612081444';
+import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js?v=202612081444';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const toast = m => { const el = $('#toast'); el.textContent = m; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 3000); };
@@ -67,7 +67,7 @@ function renderLogin(msg = '') {
     <p class="note-s">${t('Forgot your PIN? Ask your admin to send you a new one on WhatsApp.')}</p>`;
   else if (m === 'pinfind') body = `<h2>${t('Technician sign-in')}</h2><p class="note-s" style="margin-top:0">${t('Use the mobile number your workshop added and your 6-digit PIN.')}</p>
     ${PHF('phone', 'Mobile number')}
-    <details class="note-s" style="margin:-4px 0 10px"><summary>${t('No mobile? Use a login ID')}</summary>${FLD('lid', 'Login ID', 'dir="ltr" autocapitalize="off" autocomplete="username" placeholder="trial-abc123"')}</details>
+    <details class="note-s lidbox" style="margin:-4px 0 10px"><summary>${t('No mobile? Use a login ID')}</summary>${FLD('lid', 'Login ID', 'dir="ltr" autocapitalize="off" autocomplete="username" placeholder="trial-abc123"')}</details>
     <label class="fld"><span>${t('PIN')}</span><input class="pinbox" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" dir="ltr"></label>
     <p class="note-s">${t('Forgot your PIN? Ask your admin to send you a new one on WhatsApp.')}</p>`;
   else if (m === 'in') body = `<h2>${t('Sign in')}</h2><p class="note-s" style="margin-top:0">${isDemo() ? t('Demo mode: any email and password works, and you sign in as the admin. Connect Firebase to use real accounts.') : t('Technicians, managers and admins all sign in here. You land on the page for your role.')}</p>
@@ -98,8 +98,8 @@ function renderLogin(msg = '') {
     const err = x => { $('#aerr').textContent = x; };
     if (m === 'pinfind') {
       const pin = (f.pin || '').replace(/\D/g, ''), pb = e.target.querySelector('[name=pin]'), b = e.target.querySelector('[type=submit]');
-      const lid = (f.lid || '').trim().toLowerCase(), ph = joinPhone(f.phone_cc, f.phone);
-      if (!lid && ph.replace(/\D/g, '').length < 8) { const pe = e.target.querySelector('[name=phone]'); pe.classList.add('bad'); pe.focus(); return err(t('Enter your mobile number')); }
+      const raw = (f.phone || '').trim(), lid = ((f.lid || '').trim() || (/[a-z]/i.test(raw) ? raw : '')).toLowerCase(), ph = lid ? '' : joinPhone(f.phone_cc, raw);
+      if (!lid && ph.replace(/\D/g, '').length < 8) { const dt = e.target.querySelector('details'); if (dt) dt.open = true; const pe = e.target.querySelector(raw ? '[name=phone]' : '[name=lid]') || e.target.querySelector('[name=phone]'); pe.classList.add('bad'); pe.focus(); return err(t('Enter your mobile number, or your login ID if you have no mobile (trial accounts).')); }
       if (pin.length !== 6) { pb.classList.add('bad'); pb.focus(); return err(t('Enter your 6-digit PIN')); }
       b.disabled = true;
       try {
