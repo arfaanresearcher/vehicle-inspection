@@ -1,16 +1,16 @@
 // Fahas Pro app shell: login, navigation, inspection wizard, manager review, team. Arabic by default, English toggle.
-import * as data from './data.js?v=202612081550';
-import { DB, getMe, isDemo, local as LS } from './data.js?v=202612081550';
-import { esc, fmt, when, ago, jobNo, isToday, SEC, BY, ST, CHK, inType, itemsFor, secsFor, spec, ev, action, reading, summarize, scoreCol, vinInfo, newId, itName, secName, stLabel, chkLabel, unitL, stockUnit, applyChecklist } from './checklist.js?v=202612081550';
-import { buildReport, buildBlank, deliver } from './pdf.js?v=202612081550';
-import { dashHTML } from './dashboard.js?v=202612081550';
-import * as inv from './inventory.js?v=202612081550';
-import * as su from './setup.js?v=202612081550';
-import * as adm from './admin.js?v=202612081550';
-import { BRAND } from './config.js?v=202612081550';
-import { MAKES, YEARS, modelsFor } from './vehicles.js?v=202612081550';
-import { ccOpts, joinPhone, waNum } from './phone.js?v=202612081550';
-import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js?v=202612081550';
+import * as data from './data.js?v=202612081556';
+import { DB, getMe, isDemo, local as LS } from './data.js?v=202612081556';
+import { esc, fmt, when, ago, jobNo, isToday, SEC, BY, ST, CHK, inType, itemsFor, secsFor, spec, ev, action, reading, summarize, scoreCol, vinInfo, newId, itName, secName, stLabel, chkLabel, unitL, stockUnit, applyChecklist, TIERS, estTotals } from './checklist.js?v=202612081556';
+import { buildReport, buildBlank, deliver } from './pdf.js?v=202612081556';
+import { dashHTML } from './dashboard.js?v=202612081556';
+import * as inv from './inventory.js?v=202612081556';
+import * as su from './setup.js?v=202612081556';
+import * as adm from './admin.js?v=202612081556';
+import { BRAND } from './config.js?v=202612081556';
+import { MAKES, YEARS, modelsFor } from './vehicles.js?v=202612081556';
+import { ccOpts, joinPhone, waNum } from './phone.js?v=202612081556';
+import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js?v=202612081556';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const toast = m => { const el = $('#toast'); el.textContent = m; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 3000); };
@@ -30,7 +30,11 @@ let view = 'home', jobsTab = 'all', jobsQ = '', curId = null, D = null, stepIx =
 // PIN sign-in link: app.html?pin=<login ID>&n=<first name>. The device remembers it for next time.
 let pinUser = LS.get('fp_pin', null);
 { const q = new URLSearchParams(location.search); if (q.get('pin')) { pinUser = { id: q.get('pin'), name: q.get('n') || '' }; LS.set('fp_pin', pinUser); authMode = 'pin'; } else if (pinUser) authMode = 'pin'; }
-const EST = {}, CMT = {}, PSEL = {};
+const EST = {}, EST3 = {}, CMT = {}, PSEL = {}, VALID = {};
+const ymd = d => { const z = new Date(d); return `${z.getFullYear()}-${String(z.getMonth() + 1).padStart(2, '0')}-${String(z.getDate()).padStart(2, '0')}`; };
+const dateL = (ms, l) => new Date(ms).toLocaleDateString(locale(l), { day: 'numeric', month: 'short', year: 'numeric' });
+const tierL = k => (TIERS.find(x => x[0] === k) || [k, k])[lang() === 'ar' ? 2 : 1];
+const totHTML = (xid, cur) => { const tt = estTotals({ est: EST[xid], est3: EST3[xid] }); return TIERS.map(([k]) => `<span class="tot3"><small>${tierL(k)}</small><b>${cur} ${fmt(tt[k], 2)}</b></span>`).join(''); };
 
 const ctx = { isMgr, isAdmin, me, nm, statusOf, toast, render: () => render(), jobRef, count: ty => itemsFor(ty).length, rowHTML: x => rowHTML(x), typeL };
 inv.init(ctx); adm.init(ctx); su.init(ctx);
@@ -277,10 +281,10 @@ const makeOpts = () => [...new Set([...MAKES, ...usedCars().mk])].sort((a, b) =>
 const modelOpts = mk => modelsFor(mk, [...(usedCars().md[String(mk || '').trim().toLowerCase()] || [])]).map(m => `<option value="${esc(m)}">`).join('');
 function vehHTML() {
   const FUEL = ['Petrol', 'Diesel', 'Hybrid', 'Electric'];
-  return `<h2>${t('Vehicle & owner')}</h2><p class="note-s">${t("Type the VIN and the year and make fill in by themselves. The owner's mobile is where the approved report goes.")}</p>
+  return `<h2>${t('Vehicle & owner')}</h2><p class="note-s">${t("Type the chassis number and the year and make fill in by themselves. The owner's mobile is where the approved report goes.")}</p>
   <div class="box"><h3>${t('Inspection type')}</h3><div class="types"><button data-type="minor" class="${D.type === 'minor' ? 'on' : ''}"><b>${t('Minor')}</b><small>${t('{n} points · tyres, brakes, fluids, battery, lights', { n: itemsFor('minor').length })}</small></button><button data-type="major" class="${D.type === 'major' ? 'on' : ''}"><b>${t('Major')}</b><small>${t('{n} points · adds underbody, suspension, intervals, road test', { n: itemsFor('major').length })}</small></button></div></div>
   <div class="box"><h3>${t('Vehicle')}</h3><div class="g2">${F('vehicle.plate', 'Plate number', 'autocapitalize="characters" dir="ltr"', 1)}${F('vehicle.odo', 'Odometer (km)', 'inputmode="numeric" dir="ltr"', 1)}</div>
-  ${F('vehicle.vin', 'VIN (17 characters)', 'maxlength="17" autocapitalize="characters" dir="ltr"')}
+  ${F('vehicle.vin', 'Chassis number (17 characters)', 'maxlength="17" autocapitalize="characters" dir="ltr"')}
   <div class="g2">${F('vehicle.make', 'Make', 'list="dl-make" autocomplete="off" placeholder="' + t('Type or pick, e.g. Toyota') + '"')}${F('vehicle.model', 'Model', 'list="dl-model" autocomplete="off" placeholder="' + t('Type or pick') + '"')}${F('vehicle.year', 'Model year', 'list="dl-year" inputmode="numeric" maxlength="4" autocomplete="off" dir="ltr"')}<label class="fld"><span>${t('Fuel')}</span><select data-f="vehicle.fuel">${FUEL.map(f => `<option value="${f}" ${D.vehicle.fuel === f ? 'selected' : ''}>${t(f)}</option>`).join('')}</select></label></div>
   <p class="note-s" style="margin:-4px 0 0">${t('Not in the list? Just type it.')}</p>
   <datalist id="dl-make">${makeOpts()}</datalist><datalist id="dl-model">${modelOpts(D.vehicle.make)}</datalist><datalist id="dl-year">${YEARS.map(y => `<option value="${y}">`).join('')}</datalist></div>
@@ -357,24 +361,31 @@ function initSel(x, flags) {
   if (PSEL[x.id]) return;
   const a = curAppr(x), sel = PSEL[x.id] = {}, est = EST[x.id];
   if (a && a.parts) a.parts.forEach(l => sel[l.item_id] = { partId: l.part_id, qty: l.qty });
-  else flags.forEach(r => { if (r.e.st !== 'rep') return; const { match } = partsFor(r.it.id); const p = match.sort((a1, b1) => (b1.qty - b1.reserved) - (a1.qty - a1.reserved))[0]; if (p) { sel[r.it.id] = { partId: p.id, qty: p.defQty }; if (est[r.it.id] == null) est[r.it.id] = +(p.price * p.defQty).toFixed(2); } });
+  else flags.forEach(r => { if (r.e.st !== 'rep') return; const { match } = partsFor(r.it.id); const p = match.sort((a1, b1) => (b1.qty - b1.reserved) - (a1.qty - a1.reserved))[0]; if (p) { sel[r.it.id] = { partId: p.id, qty: p.defQty }; if (est[r.it.id] == null) est[r.it.id] = +(p.price * p.defQty).toFixed(2); const o = EST3[x.id] && EST3[x.id][r.it.id]; if (o && !+o.oem) o.oem = +(p.price * p.defQty).toFixed(2); } });
+}
+function tierInputs(xid, iid, cur) {
+  const v = (EST3[xid][iid] = EST3[xid][iid] || { oem: '', aft: '', used: '', lab: '' });
+  return `<div class="tiers"><div class="tl">${t('Replacement price ({c})', { c: cur })}</div>${[...TIERS.map(([k]) => [k, tierL(k)]), ['lab', t('Labour')]].map(([k, l]) => `<label><span>${l}</span><input data-e3="${iid}" data-k="${k}" inputmode="decimal" dir="ltr" value="${esc(v[k] ?? '')}" placeholder="–"></label>`).join('')}</div>`;
 }
 function detailHTML() {
   const x = DB.insp[curId]; if (!x) return `<div class="wrap" style="padding:40px 16px"><p>${t("This inspection isn't available.")}</p><button class="btn" data-go="jobs">${t('Back to jobs')}</button></div>`;
   const s = summarize(x), st = statusOf(x), a = curAppr(x), odo = +x.vehicle.odo, edit = isMgr() && st === 'pending', cur = esc(DB.settings.cur);
   EST[x.id] = EST[x.id] || { ...((a && a.est) || {}) }; CMT[x.id] = CMT[x.id] ?? ((a && a.comment) || '');
+  if (!VALID[x.id]) VALID[x.id] = ymd((a && a.validUntil) || Date.now() + (+DB.settings.validDays || 14) * 864e5);
+  if (!EST3[x.id]) { EST3[x.id] = JSON.parse(JSON.stringify((a && a.est3) || {})); if (!a) s.rep.forEach(r => { if (EST3[x.id][r.it.id]) return; const pr = r.it.pr || {}; EST3[x.id][r.it.id] = { oem: pr.oem ?? '', aft: pr.aft ?? '', used: pr.used ?? '', lab: pr.lab ?? '' }; }); }
   const flags = [...s.rep, ...s.mon];
   const prog = st === 'progress';
   if (!prog) initSel(x, flags); const sel = PSEL[x.id] || {};
-  const total = Object.values(EST[x.id]).reduce((tt, v) => tt + (+v || 0), 0);
+
   const partLine = r => {
     const ps = sel[r.it.id] || {}, p = DB.parts[ps.partId];
     if (edit) {
       const { match, other } = partsFor(r.it.id); const free = p ? p.qty - p.reserved : 0;
       const opt = q => `<option value="${esc(q.id)}" ${ps.partId === q.id ? 'selected' : ''}>${esc(q.name)} · ${cur} ${fmt(q.price, 2)} · ${t('{n} {u} free', { n: +(q.qty - q.reserved).toFixed(2), u: esc(stockUnit(q.unit)) })}</option>`;
-      return `<div class="link"><div><label>${t('Part from stock')}</label><select data-part="${r.it.id}"><option value="">${t('No part')}</option>${match.length ? `<optgroup label="${t('Suggested')}">${match.map(opt).join('')}</optgroup>` : ''}${other.length ? `<optgroup label="${t('All stock')}">${other.map(opt).join('')}</optgroup>` : ''}</select></div><div><label>${t('Qty')}${p ? ` (${esc(stockUnit(p.unit))})` : ''}</label><input data-pq="${r.it.id}" inputmode="decimal" dir="ltr" value="${esc(ps.qty ?? '')}" ${p ? '' : 'disabled'}></div><div class="e"><label>${t('Estimate')} ${cur}</label><input data-est="${r.it.id}" inputmode="decimal" dir="ltr" value="${esc(EST[x.id][r.it.id] ?? '')}"></div></div>${p && +ps.qty > free ? `<div class="warn">${t('Only {n} {u} free: order more from Inventory.', { n: +free.toFixed(2), u: esc(stockUnit(p.unit)) })}</div>` : ''}`;
+      return `<div class="link"><div><label>${t('Part from stock')}</label><select data-part="${r.it.id}"><option value="">${t('No part')}</option>${match.length ? `<optgroup label="${t('Suggested')}">${match.map(opt).join('')}</optgroup>` : ''}${other.length ? `<optgroup label="${t('All stock')}">${other.map(opt).join('')}</optgroup>` : ''}</select></div><div><label>${t('Qty')}${p ? ` (${esc(stockUnit(p.unit))})` : ''}</label><input data-pq="${r.it.id}" inputmode="decimal" dir="ltr" value="${esc(ps.qty ?? '')}" ${p ? '' : 'disabled'}></div>${r.e.st === 'rep' ? '' : `<div class="e"><label>${t('Estimate')} ${cur}</label><input data-est="${r.it.id}" inputmode="decimal" dir="ltr" value="${esc(EST[x.id][r.it.id] ?? '')}"></div>`}</div>${r.e.st === 'rep' ? tierInputs(x.id, r.it.id, cur) : ''}${p && +ps.qty > free ? `<div class="warn">${t('Only {n} {u} free: order more from Inventory.', { n: +free.toFixed(2), u: esc(stockUnit(p.unit)) })}</div>` : ''}`;
     }
-    return `${p ? `<small>${t('Part')}: ${esc(p.name)} × ${ps.qty}</small>` : ''}${EST[x.id][r.it.id] ? `<small>${t('Estimate')} ${cur} ${fmt(EST[x.id][r.it.id], 2)}</small>` : ''}`;
+    const e3 = (EST3[x.id] || {})[r.it.id], pv = e3 ? TIERS.filter(([k2]) => +e3[k2]).map(([k2]) => `${tierL(k2)} ${cur} ${fmt(+e3[k2] + (+e3.lab || 0), 2)}`) : [];
+    return `${p ? `<small>${t('Part')}: ${esc(p.name)} × ${ps.qty}</small>` : ''}${pv.length ? `<small>${pv.join(' · ')}${+e3.lab ? ` (${t('incl. labour {c} {v}', { c: cur, v: fmt(+e3.lab, 2) })})` : ''}</small>` : EST[x.id][r.it.id] ? `<small>${t('Estimate')} ${cur} ${fmt(EST[x.id][r.it.id], 2)}</small>` : ''}`;
   };
   return `<div class="top"><div class="wrap narrow"><button class="x" data-go="jobs">${t('Back')}</button><h1 style="margin-top:12px" dir="auto">${esc(x.vehicle.plate || t('New vehicle'))}</h1><p><bdi>${esc([x.vehicle.year, x.vehicle.make, x.vehicle.model].filter(Boolean).join(' '))}</bdi> · ${t('{type} check', { type: typeL(x.type) })} · ${t('Job')} <bdi>${jobNo(x)}</bdi></p><p style="margin-top:8px"><span class="pill p-${st}">${SL(st)}</span></p></div></div>
   <div class="wrap narrow">
@@ -384,7 +395,7 @@ function detailHTML() {
   ${a && a.decision === 'returned' ? `<div class="box" style="border-color:var(--rep)"><h3>${t("Manager's note")}</h3><p style="margin:0">${esc(a.comment)}</p></div>` : ''}
   ${x.notes ? `<div class="box"><h3>${t('Technician notes')}</h3><p style="margin:0;white-space:pre-wrap">${esc(x.notes)}</p></div>` : ''}
   <div class="box"><h3>${flags.length ? t('{n} items need attention', { n: flags.length }) : t(prog ? 'Nothing flagged yet' : 'Nothing needs attention')}</h3>${flags.map(r => flagRow(r, odo, `<small>${esc(action(r.it, r.e))}${r.val.note ? ` · “${esc(r.val.note)}”` : ''}</small><div class="bar"><i data-w="${Math.round(r.e.w)}" style="background:${ST[r.e.st].c}"></i></div>${(x.photoIds || []).includes(r.it.id) ? `<img data-ph="${esc(x.id + '__' + r.it.id)}" alt="${esc(itName(r.it))}" hidden>` : ''}${prog ? '' : partLine(r)}`)).join('')}
-  ${flags.length && !prog ? `<p style="text-align:end;margin:10px 0 0">${t('Total estimate')} <b id="tot">${cur} ${fmt(total, 2)}</b></p>` : ''}</div>
+  ${flags.length && !prog ? `<div class="totrow"><span>${t('Total estimate')}</span><div id="tot">${totHTML(x.id, cur)}</div></div><p class="note-s" style="text-align:end;margin:4px 0 0">${t('Each total includes labour. A blank option uses the original price.')}</p>${edit ? `<label class="fld validf"><span>${t('Prices valid until')}</span><input type="date" data-valid="1" value="${esc(VALID[x.id])}" min="${ymd(Date.now())}"></label>` : a && a.validUntil ? `<p class="note-s" style="text-align:end;margin:4px 0 0">${t('Prices valid until {d}', { d: dateL(a.validUntil) })}${a.validUntil < Date.now() ? ` · <b style="color:var(--rep)">${t('expired')}</b>` : ''}</p>` : ''}` : ''}</div>
   <details class="box"><summary style="cursor:pointer;font-weight:600">${t('All {n} checks', { n: s.total })}</summary><table class="t stack" style="margin-top:10px"><thead><tr><th>${t('Check')}</th><th>${t('Reading')}</th><th class="r">${t('Wear')}</th><th>${t('Status')}</th></tr></thead><tbody>${s.rows.map(r => `<tr><td>${esc(itName(r.it))}</td><td>${esc(reading(r.it, r.val, odo))}</td><td class="r">${r.e && r.e.w != null ? Math.round(r.e.w) + ' %' : '–'}</td><td>${r.e ? `<span class="chip ${r.e.st !== 'na' ? 'c-' + r.e.st : ''}">${stLabel(r.e.st)}</span>` : ''}</td></tr>`).join('')}</tbody></table></details>
   ${edit ? `<div class="box"><h3>${t('Decision')}</h3><label class="fld"><span>${t('Note to owner (printed on the report), or the reason for returning')}</span><textarea id="cmt">${esc(CMT[x.id])}</textarea></label><div class="acts"><button class="btn okb" data-a="approve">${t('Approve & send to owner')}</button><button class="btn danger" data-a="return">${t('Return to technician')}</button></div><p class="note-s">${t('Approving reserves the selected parts in stock and builds the PDF report.')}</p></div>` : ''}
   ${x.submittedAt ? `<div class="box"><h3>${t('Inspection report')}</h3><p class="note-s" style="margin-top:0">${t(st === 'approved' || st === 'completed' ? 'Approved report, ready for the owner.' : 'Preview of the report. It is marked "Awaiting approval" until a manager approves it.')}</p><div class="acts"><button class="btn pri" data-a="viewpdf" data-l="en">${t('View PDF (English)')}</button><button class="btn" data-a="viewpdf" data-l="ar">${t('View PDF (Arabic)')}</button></div></div>` : ''}
@@ -393,12 +404,12 @@ function detailHTML() {
   <div style="height:40px"></div></div>`;
 }
 function ownerMsg(x, s) {
-  const l = x.owner.lang === 'en' ? 'en' : 'ar', a = curAppr(x) || {}, total = Object.values(a.est || {}).reduce((tt, v) => tt + (+v || 0), 0);
+  const l = x.owner.lang === 'en' ? 'en' : 'ar', a = curAppr(x) || {}, total = Object.values(a.est || {}).reduce((tt, v) => tt + (+v || 0), 0), tt = estTotals(a);
   const car = [x.vehicle.make, x.vehicle.model].filter(Boolean).join(' ') || t('vehicle', null, l);
   const list = rs => rs.length ? rs.map(r => itName(r.it, l)).join(l === 'ar' ? '، ' : ', ') : t('none', null, l);
   return t('Dear {name}, the {type} inspection of your {car} ({plate}) is complete.', { name: x.owner.name, type: t(x.type === 'major' ? 'major' : 'minor', null, l), car, plate: x.vehicle.plate }, l)
     + `\n${t('Health score', null, l)}: ${s.score}/100\n${t('Replace now', null, l)}: ${list(s.rep)}\n${t('Monitor', null, l)}: ${list(s.mon)}`
-    + (total ? `\n${t('Estimated total', null, l)}: ${DB.settings.cur} ${fmt(total, 2)}` : '') + (a.comment ? `\n\n${a.comment}` : '')
+    + (tt.has && a.est3 && Object.keys(a.est3).length ? `\n${t('Estimated total', null, l)}:\n` + TIERS.map(([k, en, ar]) => `• ${l === 'ar' ? ar : en}: ${DB.settings.cur} ${fmt(tt[k], 2)}`).join('\n') : total ? `\n${t('Estimated total', null, l)}: ${DB.settings.cur} ${fmt(total, 2)}` : '') + (a.validUntil && (tt.has || total) ? `\n${t('Prices valid until {d}', { d: dateL(a.validUntil, l) }, l)}` : '') + (a.comment ? `\n\n${a.comment}` : '')
     + `\n\n${t('Full report attached (PDF). Job {job}.', { job: jobNo(x) }, l)}\n${DB.settings.workshop}${DB.settings.phone ? ' · ' + DB.settings.phone : ''}`;
 }
 function reportActs(x, s) {
@@ -412,9 +423,12 @@ async function decide(dec, btn) {
   const x = DB.insp[curId], c = (CMT[x.id] || '').trim();
   if (dec === 'returned' && !c) { toast(t('Add a reason so the technician knows what to fix')); $('#cmt').focus(); return; }
   const est = {}; Object.entries(EST[x.id]).forEach(([k, v]) => { if (v !== '' && v != null && isFinite(+v)) est[k] = +v; });
+  const repIds = new Set(summarize(x).rep.map(r => r.it.id)), est3 = {};
+  Object.entries(EST3[x.id] || {}).forEach(([k, v]) => { if (!repIds.has(k) || !v) return; const o = {}; ['oem', 'aft', 'used', 'lab'].forEach(f => { if (v[f] !== '' && v[f] != null && isFinite(+v[f])) o[f] = +v[f]; }); if (Object.keys(o).length) { est3[k] = o; est[k] = (o.oem || o.aft || o.used || 0) + (o.lab || 0); } });
   const parts = Object.entries(PSEL[x.id] || {}).filter(([, v]) => v.partId && +v.qty > 0).map(([item_id, v]) => ({ item_id, part_id: v.partId, qty: +v.qty }));
   if (btn) btn.disabled = true;
-  try { await data.decide(x.id, x.rev, dec, c, est, dec === 'approved' ? parts : []); }
+  const vu = VALID[x.id] ? new Date(VALID[x.id] + 'T23:59:59').getTime() : null;
+  try { await data.decide(x.id, x.rev, dec, c, est, dec === 'approved' ? parts : [], est3, vu); }
   catch (e) { if (btn) btn.disabled = false; return toast(e && e.message ? e.message : t('Could not save the decision')); }
   delete PSEL[x.id]; render(); window.scrollTo(0, 0);
   toast(t(dec === 'approved' ? 'Approved. Tap “Send PDF report” to send it to the owner.' : 'Returned to the technician'));
@@ -520,10 +534,12 @@ document.addEventListener('input', e => {
   if (el.id === 'gnotes') { D.notes = el.value; return saveDraft(); }
   if (el.id === 'conf') { D.confirm = el.checked; return saveDraft(); }
   if (el.id === 'cmt') { CMT[curId] = el.value; return; }
-  const totUpd = () => { const te = $('#tot'); if (te) te.textContent = `${DB.settings.cur} ${fmt(Object.values(EST[curId]).reduce((a, v) => a + (+v || 0), 0), 2)}`; };
+  const totUpd = () => { const te = $('#tot'); if (te) te.innerHTML = totHTML(curId, esc(DB.settings.cur)); };
+  if (el.dataset.valid) { VALID[curId] = el.value; return; }
+  if (el.dataset.e3) { const o = (EST3[curId][el.dataset.e3] = EST3[curId][el.dataset.e3] || {}); o[el.dataset.k] = el.value; return totUpd(); }
   if (el.dataset.est) { EST[curId][el.dataset.est] = el.value; return totUpd(); }
   if (el.dataset.pq) { const sel = PSEL[curId][el.dataset.pq]; sel.qty = el.value; const p = DB.parts[sel.partId]; if (p) { EST[curId][el.dataset.pq] = +(p.price * (+el.value || 0)).toFixed(2); const ei = $(`[data-est="${el.dataset.pq}"]`); if (ei) ei.value = EST[curId][el.dataset.pq]; totUpd(); } return; }
-  if (el.dataset.part != null) { const iid = el.dataset.part, p = DB.parts[el.value]; PSEL[curId][iid] = p ? { partId: p.id, qty: p.defQty } : {}; if (p) EST[curId][iid] = +(p.price * p.defQty).toFixed(2); render(); return; }
+  if (el.dataset.part != null) { const iid = el.dataset.part, p = DB.parts[el.value]; PSEL[curId][iid] = p ? { partId: p.id, qty: p.defQty } : {}; if (p) { EST[curId][iid] = +(p.price * p.defQty).toFixed(2); const o = EST3[curId] && EST3[curId][iid]; if (o && !+o.oem) o.oem = EST[curId][iid]; } render(); return; }
 });
 document.addEventListener('change', async e => {
   const el = e.target; if (!me()) return;

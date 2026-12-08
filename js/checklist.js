@@ -1,5 +1,5 @@
 // Checklist definitions, metric specs and wear maths. Edit specs here to match OEM data.
-import { lang, locale } from './i18n.js?v=202612081550';
+import { lang, locale } from './i18n.js?v=202612081556';
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export const fmt = (n, d = 0) => Number(n || 0).toLocaleString('en-GB', { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -165,6 +165,17 @@ export function reading(it, val, odo, l) {
   if (it.k === 's') return ar ? `تآكل ${val.v} %` : `${val.v} % worn`;
   if (it.k === 'i') { const last = +val.v, since = fmt(Math.max(0, odo - last)); return ar ? `آخر تغيير عند ${fmt(last)} كم · منذ ${since} كم` : `Last at ${fmt(last)} km · ${since} km ago`; }
   return `${val.v} ${unitL(it.u, l)}`;
+}
+// Replacement price options for each Replace item: original (OEM), aftermarket, used, plus labour.
+export const TIERS = [['oem', 'Original', 'أصلي'], ['aft', 'Aftermarket', 'تجاري'], ['used', 'Used', 'مستعمل']];
+const n0 = v => (v === '' || v == null || !isFinite(+v)) ? 0 : +v;
+// Totals for each price option. A blank option uses the original price (e.g. no used part for brakes);
+// items priced with one figure (e.g. Monitor items) count in all three.
+export function estTotals(a) {
+  const e3 = (a && a.est3) || {}, e1 = (a && a.est) || {}, t = { oem: 0, aft: 0, used: 0, has: false };
+  Object.entries(e3).forEach(([, p]) => { if (!p) return; const base = n0(p.oem) || n0(p.aft) || n0(p.used); if (!base && !n0(p.lab)) return; t.has = true; TIERS.forEach(([k]) => { t[k] += (n0(p[k]) || base) + n0(p.lab); }); });
+  Object.entries(e1).forEach(([id, v]) => { if (e3[id]) return; if (n0(v)) { TIERS.forEach(([k]) => { t[k] += n0(v); }); t.has = true; } });
+  return t;
 }
 export function summarize(x) {
   const odo = +(x.vehicle || {}).odo, rows = [], rep = [], mon = []; let sum = 0, n = 0, ok = 0, na = 0, done = 0;

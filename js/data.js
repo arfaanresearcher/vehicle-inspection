@@ -1,7 +1,7 @@
 // Data layer: Google Firebase (Auth + Firestore) when configured, otherwise a demo store in this browser.
-import { FIREBASE_CONFIG } from './config.js?v=202612081550';
-import { newId } from './checklist.js?v=202612081550';
-import { lang } from './i18n.js?v=202612081550';
+import { FIREBASE_CONFIG } from './config.js?v=202612081556';
+import { newId } from './checklist.js?v=202612081556';
+import { lang } from './i18n.js?v=202612081556';
 
 export const DB = { insp: {}, appr: {}, profiles: {}, pins: {}, branches: {}, parts: {}, suppliers: {}, pos: {}, moves: [], settings: { workshop: 'Fahas Pro Workshop', phone: '', cur: 'AED' } };
 export const PH = {};
@@ -221,7 +221,7 @@ async function ensureBranches() {
 }
 export const saveBranch = wrap(async b => {
   const isNew = !b.id; if (isNew) b.id = newId().replace(/-/g, '').slice(0, 12);
-  const d = clean({ name: b.name, phone: b.phone || '', address: b.address || '', trn: b.trn || '', cur: b.cur || 'AED', ...(isNew ? { createdAt: Date.now() } : {}) });
+  const d = clean({ name: b.name, phone: b.phone || '', address: b.address || '', trn: b.trn || '', cur: b.cur || 'AED', validDays: +b.validDays || 14, ...(isNew ? { createdAt: Date.now() } : {}) });
   if (fs) await col('branches').doc(b.id).set(d, { merge: true });
   else { DB.branches[b.id] = { ...(DB.branches[b.id] || {}), ...d, id: b.id }; if (b.id === BR) DB.settings = { ...DB.settings, ...d, workshop: d.name }; saveDemo(); emit(); }
   return b;
@@ -248,7 +248,7 @@ export async function getPhoto(key) {
   return PH[key];
 }
 const move = (tx, partId, qty, kind, ref) => tx.set(col('moves').doc(), { partId, qty, kind, ref: ref || '', by: me.id, at: Date.now(), branchId: BR });
-export const decide = wrap(async (id, rev, decision, comment, est, parts) => {
+export const decide = wrap(async (id, rev, decision, comment, est, parts, est3 = {}, validUntil = null) => {
   if (fs) {
     await fs.runTransaction(async tx => {
       const aRef = col('approvals').doc(id), a = await tx.get(aRef);
@@ -256,12 +256,12 @@ export const decide = wrap(async (id, rev, decision, comment, est, parts) => {
       const insp = DB.insp[id] || {};
       const pRefs = decision === 'approved' ? parts.map(l => col('parts').doc(l.part_id)) : [];
       const pSnaps = []; for (const r of pRefs) pSnaps.push(await tx.get(r));
-      tx.set(aRef, clean({ id, rev, decision, comment, est, parts: decision === 'approved' ? parts : [], by: me.id, at: Date.now(), completedAt: null, techId: insp.techId || null, branchId: insp.branchId || BR }));
+      tx.set(aRef, clean({ id, rev, decision, comment, est, est3, validUntil, parts: decision === 'approved' ? parts : [], by: me.id, at: Date.now(), completedAt: null, techId: insp.techId || null, branchId: insp.branchId || BR }));
       pSnaps.forEach((s, i) => { if (!s.exists) return; const l = parts[i]; tx.update(pRefs[i], { reserved: (+s.data().reserved || 0) + +l.qty }); move(tx, l.part_id, +l.qty, 'reserve', id); });
     });
     return;
   }
-  DB.appr[id] = { id, rev, decision, comment, est, parts: decision === 'approved' ? parts : [], by: me.id, at: Date.now(), completedAt: null };
+  DB.appr[id] = { id, rev, decision, comment, est, est3, validUntil, parts: decision === 'approved' ? parts : [], by: me.id, at: Date.now(), completedAt: null };
   if (decision === 'approved') parts.forEach(l => { const p = DB.parts[l.part_id]; if (p) { p.reserved += +l.qty; DB.moves.unshift({ id: newId(), partId: p.id, qty: +l.qty, kind: 'reserve', ref: id, by: me.id, at: Date.now() }); } });
   saveDemo(); emit();
 });
