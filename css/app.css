@@ -260,3 +260,8 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .phw input{flex:1;min-width:0}
 .authTop .x.langb{color:var(--ink);border-color:var(--line);margin:0}
 .login .art svg.big{display:none}
+
+.pinbox{font-size:28px!important;letter-spacing:.5em;text-align:center;font-weight:700}
+.staffres{border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px;background:var(--soft)}
+.staffres .pinshow{font-size:30px;font-weight:800;letter-spacing:.3em;direction:ltr;margin:4px 0 8px}
+.wab{background:#25d366!important;color:#fff!important;border-color:#25d366!important}

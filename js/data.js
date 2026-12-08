@@ -1,7 +1,7 @@
 // Data layer: Google Firebase (Auth + Firestore) when configured, otherwise a demo store in this browser.
-import { FIREBASE_CONFIG } from './config.js?v=202612081221';
-import { newId } from './checklist.js?v=202612081221';
-import { lang } from './i18n.js?v=202612081221';
+import { FIREBASE_CONFIG } from './config.js?v=202612081241';
+import { newId } from './checklist.js?v=202612081241';
+import { lang } from './i18n.js?v=202612081241';
 
 export const DB = { insp: {}, appr: {}, profiles: {}, parts: {}, suppliers: {}, pos: {}, moves: [], settings: { workshop: 'Fahas Pro Workshop', phone: '', cur: 'AED' } };
 export const PH = {};
@@ -48,7 +48,7 @@ export async function init() {
   }
   return fs ? 'firebase' : 'demo';
 }
-const profileOf = (id, d) => ({ id, name: d.name || d.email || 'User', email: d.email || '', role: d.role || 'technician', status: d.status || 'active', phone: d.phone || '', empId: d.empId || '', specialty: d.specialty || '', branch: d.branch || '', requestedAt: d.requestedAt || d.createdAt || null });
+const profileOf = (id, d) => ({ id, name: d.name || d.email || 'User', email: d.email || '', role: d.role || 'technician', status: d.status || 'active', phone: d.phone || '', empId: d.empId || '', specialty: d.specialty || '', branch: d.branch || '', loginId: d.loginId || '', pinLogin: !!d.pinLogin, replacedBy: d.replacedBy || '', requestedAt: d.requestedAt || d.createdAt || null });
 async function loadMe(u) {
   const s = await col('users').doc(u.uid).get();
   if (!s.exists) { me = { id: u.uid, email: u.email, name: u.displayName || u.email.split('@')[0], role: 'technician', status: 'none' }; return me; }
@@ -78,6 +78,37 @@ export const signUp = wrap(async (email, pw, p) => {
   const role = p.role === 'manager' ? 'manager' : 'technician';
   await col('users').doc(r.user.uid).set(clean({ name: p.name, email, role, status: 'pending', phone: p.phone || '', empId: p.empId || '', specialty: p.specialty || '', branch: p.branch || '', requestedAt: Date.now(), createdAt: Date.now() }));
   return loadMe(r.user);
+});
+// PIN sign-in: staff added by an admin sign in with a link (their login ID) and a 6-digit PIN.
+const STAFF_DOMAIN = 'staff.fahaspro.app';
+export const pinEmail = id => `${String(id).toLowerCase()}@${STAFF_DOMAIN}`;
+const rnd = n => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; };
+export const signInPin = wrap(async (loginId, pin) => signIn(pinEmail(loginId), pin));
+// Admin adds a technician or manager. Returns the login ID and PIN to send them; the PIN is not stored.
+export const addStaff = wrap(async p => {
+  const role = p.role === 'manager' ? 'manager' : 'technician';
+  const loginId = 's' + String(p.phone || '').replace(/\D/g, '').slice(-9) + '-' + Math.random().toString(36).slice(2, 6);
+  const pin = String(100000 + rnd(900000));
+  const prof = clean({ name: p.name, email: pinEmail(loginId), role, phone: p.phone || '', empId: p.empId || '', specialty: p.specialty || '', branch: p.branch || '', loginId, pinLogin: true, addedBy: me && me.id, requestedAt: Date.now(), createdAt: Date.now() });
+  if (!fs) { const id = 'demo-' + loginId; DB.profiles[id] = { id, ...prof, status: 'active' }; saveDemoUsers(); emit(); return { id, loginId, pin }; }
+  // A second Firebase app creates the account so the admin stays signed in.
+  const sec = window.firebase.apps.find(a => a.name === 'staff') || window.firebase.initializeApp(FIREBASE_CONFIG, 'staff');
+  const sa = sec.auth();
+  try { await sa.setPersistence(window.firebase.auth.Auth.Persistence.NONE); } catch (e) { }
+  const r = await sa.createUserWithEmailAndPassword(prof.email, pin);
+  await r.user.updateProfile({ displayName: p.name }).catch(() => { });
+  await sec.firestore().collection('users').doc(r.user.uid).set({ ...prof, status: 'pending' });
+  await sa.signOut().catch(() => { });
+  await col('users').doc(r.user.uid).update({ status: 'active', approvedBy: me.id, approvedAt: Date.now() });
+  return { id: r.user.uid, loginId, pin };
+});
+// New PIN: there is no server to change a password, so a fresh sign-in is made and the old one is switched off.
+export const resetStaffPin = wrap(async id => {
+  const o = DB.profiles[id]; if (!o) throw new Error('Not found');
+  const r = await addStaff({ ...o });
+  await updateUser(r.id, { role: o.role });
+  await updateUser(id, { status: 'disabled', replacedBy: r.id });
+  return r;
 });
 // First-time setup: creates the admin account and the workshop details.
 export const setupWorkshop = wrap(async (email, pw, p) => {

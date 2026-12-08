@@ -1,13 +1,14 @@
 // Fahas Pro app shell: login, navigation, inspection wizard, manager review, team. Arabic by default, English toggle.
-import * as data from './data.js?v=202612081221';
-import { DB, getMe, isDemo, local as LS } from './data.js?v=202612081221';
-import { esc, fmt, when, ago, jobNo, isToday, SEC, BY, ST, CHK, inType, itemsFor, secsFor, spec, ev, action, reading, summarize, scoreCol, vinInfo, newId, itName, secName, stLabel, chkLabel, unitL, stockUnit } from './checklist.js?v=202612081221';
-import { buildReport, buildBlank, deliver } from './pdf.js?v=202612081221';
-import { dashHTML } from './dashboard.js?v=202612081221';
-import * as inv from './inventory.js?v=202612081221';
-import * as adm from './admin.js?v=202612081221';
-import { BRAND } from './config.js?v=202612081221';
-import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js?v=202612081221';
+import * as data from './data.js?v=202612081241';
+import { DB, getMe, isDemo, local as LS } from './data.js?v=202612081241';
+import { esc, fmt, when, ago, jobNo, isToday, SEC, BY, ST, CHK, inType, itemsFor, secsFor, spec, ev, action, reading, summarize, scoreCol, vinInfo, newId, itName, secName, stLabel, chkLabel, unitL, stockUnit } from './checklist.js?v=202612081241';
+import { buildReport, buildBlank, deliver } from './pdf.js?v=202612081241';
+import { dashHTML } from './dashboard.js?v=202612081241';
+import * as inv from './inventory.js?v=202612081241';
+import * as adm from './admin.js?v=202612081241';
+import { BRAND } from './config.js?v=202612081241';
+import { ccOpts, joinPhone, waNum } from './phone.js?v=202612081241';
+import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js?v=202612081241';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const toast = m => { const el = $('#toast'); el.textContent = m; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 3000); };
@@ -24,6 +25,9 @@ const today = () => new Date().toLocaleDateString(locale(), { weekday: 'long', d
 const langBtn = cls => `<button class="${cls} langb" data-lang="${lang() === 'ar' ? 'en' : 'ar'}" aria-label="${lang() === 'ar' ? 'Switch to English' : 'التبديل إلى العربية'}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.8 2.5 15.2 0 18M12 3c-2.5 2.8-2.5 15.2 0 18"/></svg>${lang() === 'ar' ? 'EN' : 'ع'}</button>`;
 
 let view = 'home', jobsTab = 'all', jobsQ = '', curId = null, D = null, stepIx = 0, saveT = null, syncT = null, pendingR = false, authMode = 'in', started = false;
+// PIN sign-in link: app.html?pin=<login ID>&n=<first name>. The device remembers it for next time.
+let pinUser = LS.get('fp_pin', null);
+{ const q = new URLSearchParams(location.search); if (q.get('pin')) { pinUser = { id: q.get('pin'), name: q.get('n') || '' }; LS.set('fp_pin', pinUser); authMode = 'pin'; } else if (pinUser) authMode = 'pin'; }
 const EST = {}, CMT = {}, PSEL = {};
 
 const ctx = { isMgr, isAdmin, me, nm, statusOf, toast, render: () => render(), jobRef, count: ty => itemsFor(ty).length, rowHTML: x => rowHTML(x), typeL };
@@ -47,11 +51,6 @@ function authShell(inner) {
   $$('#root [data-lang]').forEach(b => b.addEventListener('click', () => { setLang(b.dataset.lang); renderLogin(); }));
   $$('#root [data-auth]').forEach(b => b.addEventListener('click', () => { authMode = b.dataset.auth; if (b.dataset.role) regRole = b.dataset.role; if (authMode === 'up' && !b.dataset.role) regRole = null; renderLogin(); }));
 }
-const CC = [['+971', 'UAE'], ['+966', 'KSA'], ['+974', 'QA'], ['+965', 'KW'], ['+973', 'BH'], ['+968', 'OM'], ['+962', 'JO'], ['+20', 'EG'], ['+961', 'LB'], ['+91', 'IN'], ['+92', 'PK'], ['+63', 'PH'], ['+44', 'UK'], ['+1', 'US']];
-const ccOpts = sel => CC.map(([c, n]) => `<option value="${c}"${c === sel ? ' selected' : ''}>${n} ${c}</option>`).join('');
-// Join a country code and a local number into +CC NUMBER (drops a leading 0; keeps numbers already typed with + or 00).
-const joinPhone = (cc, n) => { n = String(n || '').trim(); if (!n) return ''; if (/^(\+|00)/.test(n)) return '+' + n.replace(/^00/, '').replace(/[^\d]/g, ''); return (cc || '+971') + ' ' + n.replace(/\D/g, '').replace(/^0+/, ''); };
-const splitPhone = v => { v = String(v || ''); const c = CC.map(x => x[0]).sort((a, b) => b.length - a.length).find(x => v.startsWith(x)); return c ? [c, v.slice(c.length).trim()] : ['+971', v]; };
 const PHF = (name, label, req) => `<label class="fld"><span>${t(label)}${req ? ' <i>*</i>' : ''}</span><div class="phw"><select name="${name}_cc" aria-label="${t('Country code')}" dir="ltr">${ccOpts('+971')}</select><input name="${name}" type="tel" inputmode="tel" autocomplete="tel-national" dir="ltr" placeholder="50 123 4567"></div></label>`;
 const FLD = (name, label, attrs = '', req) => `<label class="fld"><span>${t(label)}${req ? ' <i>*</i>' : ''}</span><input name="${name}" ${attrs}></label>`;
 function renderLogin(msg = '') {
@@ -62,7 +61,11 @@ function renderLogin(msg = '') {
     <p class="note-s">${t('Admins are created once, when the workshop is first set up.')}</p>
     <p style="margin:14px 0 0"><button type="button" class="linkb" data-auth="in">${t('I have an account')}</button></p></div>`);
   let body = '';
-  if (m === 'in') body = `<h2>${t('Sign in')}</h2><p class="note-s" style="margin-top:0">${isDemo() ? t('Demo mode: any email and password works, and you sign in as the admin. Connect Firebase to use real accounts.') : t('Technicians, managers and admins all sign in here. You land on the page for your role.')}</p>
+  if (m === 'pin' && pinUser) body = `<h2>${pinUser.name ? t('Hi {name}', { name: esc(pinUser.name) }) : t('Sign in with your PIN')}</h2><p class="note-s" style="margin-top:0">${t('Enter the 6-digit PIN your workshop sent you.')}</p>
+    <input type="text" name="username" value="${esc(pinUser.id)}" autocomplete="username" hidden>
+    <label class="fld"><span>${t('PIN')}</span><input class="pinbox" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" dir="ltr" autofocus></label>
+    <p class="note-s">${t('Forgot your PIN? Ask your admin to send you a new one on WhatsApp.')}</p>`;
+  else if (m === 'in') body = `<h2>${t('Sign in')}</h2><p class="note-s" style="margin-top:0">${isDemo() ? t('Demo mode: any email and password works, and you sign in as the admin. Connect Firebase to use real accounts.') : t('Technicians, managers and admins all sign in here. You land on the page for your role.')}</p>
     ${FLD('email', 'Email', 'type="email" autocomplete="email" inputmode="email" dir="ltr" required')}${FLD('pw', 'Password', 'type="password" autocomplete="current-password" minlength="6" dir="ltr" required')}`;
   else if (m === 'forgot') body = `<h2>${t('Reset your password')}</h2>${FLD('email', 'Email', 'type="email" autocomplete="email" inputmode="email" dir="ltr" required')}`;
   else if (m === 'up') {
@@ -74,16 +77,25 @@ function renderLogin(msg = '') {
   } else if (m === 'setup') body = `<h2>${t('Set up your workshop')}</h2><p class="note-s" style="margin-top:0">${t('This creates the admin account. It is only done once; everyone else registers and you approve them.')}</p>
     <h3 class="sub">${t('Workshop')}</h3>${FLD('workshop', 'Workshop name', 'required', 1)}${PHF('wphone', 'Workshop phone')}${FLD('cur', 'Currency', 'value="AED" maxlength="4" dir="ltr"')}
     <h3 class="sub">${t('Admin account')}</h3>${FLD('name', 'Full name', 'autocomplete="name" required', 1)}${FLD('email', 'Email', 'type="email" autocomplete="email" inputmode="email" dir="ltr" required', 1)}${PHF('phone', 'Mobile')}${FLD('pw', 'Password', 'type="password" autocomplete="new-password" minlength="6" dir="ltr" required', 1)}`;
-  const btn = { in: 'Sign in', forgot: 'Send reset link', up: 'Send registration', setup: 'Create workshop and admin' }[m];
-  const links = m === 'in' ? `<button type="button" class="linkb" data-auth="up">${t('Create an account')}</button>${!isDemo() ? `<button type="button" class="linkb" data-auth="forgot">${t('Forgot password?')}</button>` : ''}`
+  const btn = { pin: 'Sign in', in: 'Sign in', forgot: 'Send reset link', up: 'Send registration', setup: 'Create workshop and admin' }[m];
+  const links = m === 'pin' ? `<button type="button" class="linkb" data-auth="in">${t('Not you? Sign in with email')}</button>`
+    : m === 'in' ? `${pinUser ? `<button type="button" class="linkb" data-auth="pin">${t('Sign in with PIN as {name}', { name: esc(pinUser.name || pinUser.id) })}</button>` : ''}<button type="button" class="linkb" data-auth="up">${t('Create an account')}</button>${!isDemo() ? `<button type="button" class="linkb" data-auth="forgot">${t('Forgot password?')}</button>` : ''}`
     : `<button type="button" class="linkb" data-auth="in">${t('I have an account')}</button>`;
   authShell(`<form id="auth" class="authf" novalidate>${body}<div class="err" id="aerr">${esc(msg)}</div>
    <button class="btn pri" style="width:100%;min-height:50px" type="submit">${t(btn)}</button>
    <p style="margin:14px 0 0;display:flex;flex-wrap:wrap;gap:4px 16px">${links}</p>
    ${m === 'in' && !adminExists ? `<div class="setupcall"><b>${t('New workshop?')}</b> ${t('No admin has been set up yet.')} <button type="button" class="btn" data-auth="setup">${t('Set up your workshop')}</button></div>` : ''}</form>`);
+  const pbx = $('#auth [name=pin]'); if (pbx) { pbx.focus(); pbx.addEventListener('input', () => { pbx.value = pbx.value.replace(/\D/g, '').slice(0, 6); if (pbx.value.length === 6) $('#auth').requestSubmit(); }); }
   $('#auth').addEventListener('submit', async e => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); Object.keys(f).forEach(k => f[k] = String(f[k]).trim()); ['phone', 'wphone'].forEach(k => { if (k in f) { f[k] = joinPhone(f[k + '_cc'], f[k]); delete f[k + '_cc']; } });
     const err = x => { $('#aerr').textContent = x; };
+    if (m === 'pin') {
+      const pin = (f.pin || '').replace(/\D/g, ''), pb = e.target.querySelector('[name=pin]');
+      if (pin.length !== 6) { pb.classList.add('bad'); pb.focus(); return err(t('Enter your 6-digit PIN')); }
+      const b = e.target.querySelector('[type=submit]'); b.disabled = true;
+      try { afterAuth(await data.signInPin(pinUser.id, pin)); } catch (x) { b.disabled = false; pb.value = ''; pb.focus(); err(/password|credential|user-not-found|invalid/i.test(x && (x.code || x.message) || '') ? t('Wrong PIN. Try again, or ask your admin for a new one.') : (x.message || t('Could not sign in'))); }
+      return;
+    }
     const need = m === 'setup' ? ['workshop', 'name', 'email', 'pw'] : m === 'up' ? ['name', 'email', 'phone', 'pw'] : ['email'];
     e.target.querySelectorAll('.bad').forEach(el => el.classList.remove('bad'));
     const miss = need.filter(k => !f[k]);
@@ -349,7 +361,6 @@ function detailHTML() {
   ${st === 'returned' && x.techId === me().id ? `<div class="box"><button class="btn pri" data-a="fix">${t('Fix & resubmit')}</button></div>` : ''}
   <div style="height:40px"></div></div>`;
 }
-function waNum(p, cc) { const raw = String(p || '').trim(); let d = raw.replace(/\D/g, ''); if (raw.startsWith('+')) return d; if (d.startsWith('00')) return d.slice(2); if (cc) return cc.replace(/\D/g, '') + d.replace(/^0+/, ''); if (d.length === 10 && d.startsWith('05')) d = '971' + d.slice(1); return d; }
 function ownerMsg(x, s) {
   const l = x.owner.lang === 'en' ? 'en' : 'ar', a = curAppr(x) || {}, total = Object.values(a.est || {}).reduce((tt, v) => tt + (+v || 0), 0);
   const car = [x.vehicle.make, x.vehicle.model].filter(Boolean).join(' ') || t('vehicle', null, l);
