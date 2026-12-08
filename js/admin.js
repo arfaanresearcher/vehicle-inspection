@@ -1,9 +1,9 @@
 // Admin page: approvals, people and roles, workshop settings, data export, system information.
-import * as data from './data.js?v=202612081336';
-import { DB } from './data.js?v=202612081336';
-import { esc, when, ago, summarize, jobNo, itName, stockUnit } from './checklist.js?v=202612081336';
-import { t } from './i18n.js?v=202612081336';
-import { ccOpts, joinPhone, waNum } from './phone.js?v=202612081336';
+import * as data from './data.js?v=202612081337';
+import { DB } from './data.js?v=202612081337';
+import { esc, when, ago, summarize, jobNo, itName, stockUnit } from './checklist.js?v=202612081337';
+import { t } from './i18n.js?v=202612081337';
+import { ccOpts, joinPhone, waNum } from './phone.js?v=202612081337';
 
 let C, tab = 'approvals', lastStaff = null;
 const SPECS = ['General mechanic', 'Brakes & suspension', 'Electrical & A/C', 'Tyres & alignment', 'Engine & transmission', 'Body & paint'];
@@ -94,8 +94,8 @@ export async function click(el, d) {
       f.phone = joinPhone(f.cc, f.phone); delete f.cc;
       if (!f.name) { document.querySelector('#addstaff [name=name]').classList.add('bad'); return er(t('Fill in the fields marked *') + ' — ' + t('Full name')), true; }
       const pd = f.phone.replace(/\D/g, '');
+      if (!pd || /^\+\d{1,3}\s*0*$/.test(f.phone)) f.phone = '';
       if (f.phone && pd.length < 8) { document.querySelector('#addstaff [name=phone]').classList.add('bad'); return er(t('That does not look like a mobile number. Leave it empty for a trial account.')), true; }
-      if (!pd || /^9710*$/.test(pd)) f.phone = '';
       if (f.role !== 'technician') { delete f.specialty; }
       el.disabled = true; el.textContent = t('Adding…');
       const r = await data.addStaff(f); lastStaff = { p: f, r }; C.toast(t('Added')); C.render(); return true;

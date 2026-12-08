@@ -1,14 +1,14 @@
 // Fahas Pro app shell: login, navigation, inspection wizard, manager review, team. Arabic by default, English toggle.
-import * as data from './data.js?v=202612081336';
-import { DB, getMe, isDemo, local as LS } from './data.js?v=202612081336';
-import { esc, fmt, when, ago, jobNo, isToday, SEC, BY, ST, CHK, inType, itemsFor, secsFor, spec, ev, action, reading, summarize, scoreCol, vinInfo, newId, itName, secName, stLabel, chkLabel, unitL, stockUnit } from './checklist.js?v=202612081336';
-import { buildReport, buildBlank, deliver } from './pdf.js?v=202612081336';
-import { dashHTML } from './dashboard.js?v=202612081336';
-import * as inv from './inventory.js?v=202612081336';
-import * as adm from './admin.js?v=202612081336';
-import { BRAND } from './config.js?v=202612081336';
-import { ccOpts, joinPhone, waNum } from './phone.js?v=202612081336';
-import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js?v=202612081336';
+import * as data from './data.js?v=202612081337';
+import { DB, getMe, isDemo, local as LS } from './data.js?v=202612081337';
+import { esc, fmt, when, ago, jobNo, isToday, SEC, BY, ST, CHK, inType, itemsFor, secsFor, spec, ev, action, reading, summarize, scoreCol, vinInfo, newId, itName, secName, stLabel, chkLabel, unitL, stockUnit } from './checklist.js?v=202612081337';
+import { buildReport, buildBlank, deliver } from './pdf.js?v=202612081337';
+import { dashHTML } from './dashboard.js?v=202612081337';
+import * as inv from './inventory.js?v=202612081337';
+import * as adm from './admin.js?v=202612081337';
+import { BRAND } from './config.js?v=202612081337';
+import { ccOpts, joinPhone, waNum } from './phone.js?v=202612081337';
+import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js?v=202612081337';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const toast = m => { const el = $('#toast'); el.textContent = m; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 3000); };
