@@ -1,7 +1,7 @@
 // Data layer: Google Firebase (Auth + Firestore) when configured, otherwise a demo store in this browser.
-import { FIREBASE_CONFIG } from './config.js?v=202612081438';
-import { newId } from './checklist.js?v=202612081438';
-import { lang } from './i18n.js?v=202612081438';
+import { FIREBASE_CONFIG } from './config.js?v=202612081442';
+import { newId } from './checklist.js?v=202612081442';
+import { lang } from './i18n.js?v=202612081442';
 
 export const DB = { insp: {}, appr: {}, profiles: {}, pins: {}, parts: {}, suppliers: {}, pos: {}, moves: [], settings: { workshop: 'Fahas Pro Workshop', phone: '', cur: 'AED' } };
 export const PH = {};
@@ -108,6 +108,7 @@ export const addStaff = wrap(async p => {
   await sa.signOut().catch(() => { });
   await col('users').doc(r.user.uid).update({ status: 'active', approvedBy: me.id, approvedAt: Date.now() });
   // Admin-only copy so admins can look the PIN up later (needs the "pins" rule).
+  DB.pins[r.user.uid] = { pin, loginId };
   await col('pins').doc(r.user.uid).set({ pin, loginId, by: me.id, at: Date.now() }).catch(() => { });
   // Mobile number → login ID, so staff can sign in with their number and PIN (needs the "logins" rule).
   if (pd) await col('logins').doc(phoneKey(p.phone)).set({ loginId, n: String(p.name || '').split(' ')[0] }).catch(() => { });
