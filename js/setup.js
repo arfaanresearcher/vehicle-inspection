@@ -1,9 +1,9 @@
 // Admin → Workshops: add and edit workshops, and set each workshop's checklist and inventory categories.
-import * as data from './data.js?v=202612081505';
-import { DB } from './data.js?v=202612081505';
-import { esc, SECTIONS, defaultChecklist, itName, secName, spec, unitL } from './checklist.js?v=202612081505';
-import { DEF_CATS } from './inventory.js?v=202612081505';
-import { t, lang } from './i18n.js?v=202612081505';
+import * as data from './data.js?v=202612081546';
+import { DB } from './data.js?v=202612081546';
+import { esc, SECTIONS, defaultChecklist, itName, secName, spec, unitL } from './checklist.js?v=202612081546';
+import { DEF_CATS } from './inventory.js?v=202612081546';
+import { t, lang } from './i18n.js?v=202612081546';
 
 let C, sub = 'details', view = 'major', W = null, Wcats = null, open = {}, editIt = null, editBr = null, dirty = false;
 export const init = c => { C = c; };
@@ -27,7 +27,16 @@ export function html() {
   let body = '';
   if (sub === 'details') body = detailsHTML(); else if (sub === 'checklist') body = checklistHTML(); else body = invHTML();
   return `<div class="tabs sub2">${tabs.map(([k, l]) => `<button data-su="sub" data-k="${k}" class="${sub === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-  <p class="note-s" style="margin-top:0">${t('Settings below apply to: {ws}', { ws: `<b>${esc(DB.settings.workshop)}</b>` })}</p>${body}`;
+  ${sub === 'details' ? '' : wsPick()}${body}`;
+}
+
+// Step 1 on the checklist and inventory tabs: choose which workshop you are setting up.
+function wsPick() {
+  const bs = Object.values(DB.branches), others = bs.filter(b => b.id !== data.branch());
+  const what = sub === 'checklist' ? t('Then switch on the tests this workshop can use. Its technicians only see these.') : t('Then set the stock categories this workshop uses.');
+  return `<div class="box wspick"><div class="wsrow"><label class="fld" style="margin:0;flex:1;min-width:200px"><span>${t('1. Choose the workshop')}</span><select data-su="branch">${bs.map(b => `<option value="${esc(b.id)}" ${b.id === data.branch() ? 'selected' : ''}>${esc(b.name || t('Workshop'))}</option>`).join('')}</select></label>
+   ${sub === 'checklist' && others.length ? `<label class="fld" style="margin:0;min-width:200px"><span>${t('Copy the checklist from')}</span><select data-su="copyfrom"><option value="">${t('Choose a workshop…')}</option>${others.map(b => `<option value="${esc(b.id)}">${esc(b.name || '')}</option>`).join('')}</select></label>` : ''}</div>
+   <p class="note-s" style="margin:8px 0 0">${t('2.')} ${what}</p></div>`;
 }
 
 /* ---------- workshops ---------- */
@@ -63,10 +72,11 @@ function checklistHTML() {
   const w = work(), live = s => s.items.filter(i => !i.del && !i.off && !s.off && inV(i)).length;
   const total = w.reduce((n, s) => n + live(s), 0);
   return `<div class="box"><div class="cktop"><div class="types sm"><button data-su="view" data-k="minor" class="${view === 'minor' ? 'on' : ''}"><b>${t('Minor')}</b><small>${t('{n} tests', { n: w.reduce((n, s) => n + s.items.filter(i => !i.del && !i.off && !s.off && i.l === 1).length, 0) })}</small></button><button data-su="view" data-k="major" class="${view === 'major' ? 'on' : ''}"><b>${t('Major')}</b><small>${t('{n} tests', { n: w.reduce((n, s) => n + s.items.filter(i => !i.del && !i.off && !s.off).length, 0) })}</small></button></div>
+   <div class="acts" style="margin-top:10px"><button class="btn" data-su="allon">${t('Switch all on')}</button><button class="btn" data-su="alloff">${t('Switch all off')}</button></div>
    <p class="note-s">${t('Tap a category to see its tests. Switch tests on or off, edit their specs, or add your own. Technicians see only what is switched on, after you save.')}</p></div>
    ${w.map((s, si) => s.del ? '' : `<div class="cksec ${s.off ? 'off' : ''}"><div class="ckh"><button class="ckname" data-su="open" data-id="${esc(s.id)}"><span class="chev">${open[s.id] ? '▾' : '▸'}</span><b>${esc(secName(s))}</b><small>${t('{n} of {m} on', { n: live(s), m: s.items.filter(i => !i.del && inV(i)).length })}</small></button>
      <div class="ckacts"><button class="btn mini" data-su="secup" data-i="${si}" aria-label="${t('Move up')}" ${si === 0 ? 'disabled' : ''}>↑</button><button class="btn mini" data-su="secren" data-id="${esc(s.id)}">${t('Rename')}</button><label class="sw"><input type="checkbox" data-su="secon" data-id="${esc(s.id)}" ${s.off ? '' : 'checked'}><span></span></label></div></div>
-     ${open[s.id] ? `<div class="ckitems">${s.items.map((i, ii) => i.del || !inV(i) ? '' : editIt && editIt.sid === s.id && editIt.id === i.id ? itemForm(editIt.it, s.id) : `<div class="ckit ${i.off ? 'off' : ''}"><div class="m"><b>${esc(itName(i))}</b><small>${esc(specLine(i))} · ${i.l === 1 ? t('Minor and major') : t('Major only')}</small></div>
+     ${open[s.id] ? `<div class="ckitems"><div class="acts" style="justify-content:flex-end"><button class="btn mini" data-su="secall" data-id="${esc(s.id)}" data-v="1">${t('All on')}</button><button class="btn mini" data-su="secall" data-id="${esc(s.id)}" data-v="0">${t('All off')}</button></div>${s.items.map((i, ii) => i.del || !inV(i) ? '' : editIt && editIt.sid === s.id && editIt.id === i.id ? itemForm(editIt.it, s.id) : `<div class="ckit ${i.off ? 'off' : ''}"><div class="m"><b>${esc(itName(i))}</b><small>${esc(specLine(i))} · ${i.l === 1 ? t('Minor and major') : t('Major only')}</small></div>
        <div class="ckacts"><button class="btn mini" data-su="itup" data-sid="${esc(s.id)}" data-i="${ii}" ${ii === 0 ? 'disabled' : ''} aria-label="${t('Move up')}">↑</button><button class="btn mini" data-su="itedit" data-sid="${esc(s.id)}" data-id="${esc(i.id)}">${t('Edit')}</button>${i.custom ? `<button class="btn mini danger" data-su="itdel" data-sid="${esc(s.id)}" data-id="${esc(i.id)}">${t('Remove')}</button>` : ''}<label class="sw"><input type="checkbox" data-su="iton" data-sid="${esc(s.id)}" data-id="${esc(i.id)}" ${i.off ? '' : 'checked'}><span></span></label></div></div>`).join('')}
        ${editIt && editIt.sid === s.id && editIt.id === null ? itemForm(editIt.it, s.id) : `<button class="btn" data-su="itadd" data-sid="${esc(s.id)}">+ ${t('Add a test to {cat}', { cat: secName(s) })}</button>`}</div>` : ''}</div>`).join('')}
    <div class="box"><button class="btn" data-su="secadd">+ ${t('Add a category')}</button></div>
@@ -118,6 +128,8 @@ export async function click(el, d) {
     if (k === 'brdel') { const b = DB.branches[d.id]; if (!confirm(t('Delete {ws}? Its jobs and stock stay in the database but nobody can open them.', { ws: b.name }))) return true; await data.deleteBranch(d.id); editBr = null; if (data.branch() === d.id) return switchTo('main'); return re(); }
     if (k === 'bropen') return switchTo(d.id);
     // checklist
+    if (k === 'allon' || k === 'alloff') { const on = k === 'allon'; work().forEach(s => { if (s.del) return; if (on) s.off = false; s.items.forEach(i => { if (!i.del && inV(i)) i.off = !on; }); }); dirty = true; return re(); }
+    if (k === 'secall') { const s0 = findSec(d.id), on = d.v === '1'; if (on) s0.off = false; s0.items.forEach(i => { if (!i.del && inV(i)) i.off = !on; }); dirty = true; return re(); }
     if (k === 'open') { open[d.id] = !open[d.id]; return re(); }
     if (k === 'secup') { const w = work(), i = +d.i; [w[i - 1], w[i]] = [w[i], w[i - 1]]; dirty = true; return re(); }
     if (k === 'secren') { const s = findSec(d.id), n = prompt(t('Category name (English)'), s.n); if (n == null) return true; const a = prompt(t('Category name (Arabic, optional)'), s.ar || ''); s.n = n.trim() || s.n; s.ar = (a || '').trim() || undefined; dirty = true; return re(); }
@@ -146,6 +158,7 @@ export async function click(el, d) {
 export async function change(el) {
   const d = el.dataset;
   if (d.su === 'branch') { if (dirty && !confirm(t('Leave without saving?'))) { el.value = data.branch(); return true; } await switchTo(el.value); return true; }
+  if (d.su === 'copyfrom') { const b = DB.branches[el.value]; if (!b) return true; if (!confirm(t('Replace this workshop\'s checklist with the one from {ws}? Nothing is saved until you tap Save checklist.', { ws: b.name }))) { el.value = ''; return true; } W = Array.isArray(b.ck) && b.ck.length ? clone(b.ck) : defaultChecklist(); dirty = true; C.render(); return true; }
   if (d.su === 'secon') { findSec(d.id).off = !el.checked; dirty = true; C.render(); return true; }
   if (d.su === 'iton') { const it = findSec(d.sid).items.find(x => x.id === d.id); it.off = !el.checked; dirty = true; C.render(); return true; }
   if (d.su === 'icon') { cats()[+d.i].off = !el.checked; dirty = true; C.render(); return true; }

@@ -306,3 +306,4 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .savebar{position:sticky;bottom:72px;z-index:5;display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:12px;box-shadow:0 6px 20px #0003}
 .savebar span{flex:1;color:var(--mut);font-size:14px}
 .brbar{display:flex;justify-content:flex-end;margin-bottom:6px}
+.wspick{border-color:#0a5cff}.wsrow{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
