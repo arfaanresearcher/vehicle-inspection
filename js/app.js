@@ -1,14 +1,14 @@
 // Fahas Pro app shell: login, navigation, inspection wizard, manager review, team. Arabic by default, English toggle.
-import * as data from './data.js?v=202612081337';
-import { DB, getMe, isDemo, local as LS } from './data.js?v=202612081337';
-import { esc, fmt, when, ago, jobNo, isToday, SEC, BY, ST, CHK, inType, itemsFor, secsFor, spec, ev, action, reading, summarize, scoreCol, vinInfo, newId, itName, secName, stLabel, chkLabel, unitL, stockUnit } from './checklist.js?v=202612081337';
-import { buildReport, buildBlank, deliver } from './pdf.js?v=202612081337';
-import { dashHTML } from './dashboard.js?v=202612081337';
-import * as inv from './inventory.js?v=202612081337';
-import * as adm from './admin.js?v=202612081337';
-import { BRAND } from './config.js?v=202612081337';
-import { ccOpts, joinPhone, waNum } from './phone.js?v=202612081337';
-import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js?v=202612081337';
+import * as data from './data.js?v=202612081438';
+import { DB, getMe, isDemo, local as LS } from './data.js?v=202612081438';
+import { esc, fmt, when, ago, jobNo, isToday, SEC, BY, ST, CHK, inType, itemsFor, secsFor, spec, ev, action, reading, summarize, scoreCol, vinInfo, newId, itName, secName, stLabel, chkLabel, unitL, stockUnit } from './checklist.js?v=202612081438';
+import { buildReport, buildBlank, deliver } from './pdf.js?v=202612081438';
+import { dashHTML } from './dashboard.js?v=202612081438';
+import * as inv from './inventory.js?v=202612081438';
+import * as adm from './admin.js?v=202612081438';
+import { BRAND } from './config.js?v=202612081438';
+import { ccOpts, joinPhone, waNum } from './phone.js?v=202612081438';
+import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js?v=202612081438';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const toast = m => { const el = $('#toast'); el.textContent = m; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 3000); };
@@ -65,6 +65,11 @@ function renderLogin(msg = '') {
     <input type="text" name="username" value="${esc(pinUser.id)}" autocomplete="username" hidden>
     <label class="fld"><span>${t('PIN')}</span><input class="pinbox" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" dir="ltr" autofocus></label>
     <p class="note-s">${t('Forgot your PIN? Ask your admin to send you a new one on WhatsApp.')}</p>`;
+  else if (m === 'pinfind') body = `<h2>${t('Technician sign-in')}</h2><p class="note-s" style="margin-top:0">${t('Use the mobile number your workshop added and your 6-digit PIN.')}</p>
+    ${PHF('phone', 'Mobile number')}
+    <details class="note-s" style="margin:-4px 0 10px"><summary>${t('No mobile? Use a login ID')}</summary>${FLD('lid', 'Login ID', 'dir="ltr" autocapitalize="off" autocomplete="username" placeholder="trial-abc123"')}</details>
+    <label class="fld"><span>${t('PIN')}</span><input class="pinbox" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" dir="ltr"></label>
+    <p class="note-s">${t('Forgot your PIN? Ask your admin to send you a new one on WhatsApp.')}</p>`;
   else if (m === 'in') body = `<h2>${t('Sign in')}</h2><p class="note-s" style="margin-top:0">${isDemo() ? t('Demo mode: any email and password works, and you sign in as the admin. Connect Firebase to use real accounts.') : t('Technicians, managers and admins all sign in here. You land on the page for your role.')}</p>
     ${FLD('email', 'Email', 'type="email" autocomplete="email" inputmode="email" dir="ltr" required')}${FLD('pw', 'Password', 'type="password" autocomplete="current-password" minlength="6" dir="ltr" required')}`;
   else if (m === 'forgot') body = `<h2>${t('Reset your password')}</h2>${FLD('email', 'Email', 'type="email" autocomplete="email" inputmode="email" dir="ltr" required')}`;
@@ -77,18 +82,34 @@ function renderLogin(msg = '') {
   } else if (m === 'setup') body = `<h2>${t('Set up your workshop')}</h2><p class="note-s" style="margin-top:0">${t('This creates the admin account. It is only done once; everyone else registers and you approve them.')}</p>
     <h3 class="sub">${t('Workshop')}</h3>${FLD('workshop', 'Workshop name', 'required', 1)}${PHF('wphone', 'Workshop phone')}${FLD('cur', 'Currency', 'value="AED" maxlength="4" dir="ltr"')}
     <h3 class="sub">${t('Admin account')}</h3>${FLD('name', 'Full name', 'autocomplete="name" required', 1)}${FLD('email', 'Email', 'type="email" autocomplete="email" inputmode="email" dir="ltr" required', 1)}${PHF('phone', 'Mobile')}${FLD('pw', 'Password', 'type="password" autocomplete="new-password" minlength="6" dir="ltr" required', 1)}`;
-  const btn = { pin: 'Sign in', in: 'Sign in', forgot: 'Send reset link', up: 'Send registration', setup: 'Create workshop and admin' }[m];
-  const links = m === 'pin' ? `<button type="button" class="linkb" data-auth="in">${t('Not you? Sign in with email')}</button>`
-    : m === 'in' ? `${pinUser ? `<button type="button" class="linkb" data-auth="pin">${t('Sign in with PIN as {name}', { name: esc(pinUser.name || pinUser.id) })}</button>` : ''}<button type="button" class="linkb" data-auth="up">${t('Create an account')}</button>${!isDemo() ? `<button type="button" class="linkb" data-auth="forgot">${t('Forgot password?')}</button>` : ''}`
+  const btn = { pinfind: 'Sign in', pin: 'Sign in', in: 'Sign in', forgot: 'Send reset link', up: 'Send registration', setup: 'Create workshop and admin' }[m];
+  const links = m === 'pin' ? `<button type="button" class="linkb" data-auth="pinfind">${t('Not you? Sign in with another number')}</button><button type="button" class="linkb" data-auth="in">${t('Sign in with email')}</button>`
+    : m === 'pinfind' ? `<button type="button" class="linkb" data-auth="in">${t('Admin or manager? Sign in with email')}</button>`
+    : m === 'in' ? `<button type="button" class="linkb" data-auth="up">${t('Create an account')}</button>${!isDemo() ? `<button type="button" class="linkb" data-auth="forgot">${t('Forgot password?')}</button>` : ''}`
     : `<button type="button" class="linkb" data-auth="in">${t('I have an account')}</button>`;
-  authShell(`<form id="auth" class="authf" novalidate>${body}<div class="err" id="aerr">${esc(msg)}</div>
+  const pinCta = m === 'in' ? `<button type="button" class="btn pincta" data-auth="${pinUser ? 'pin' : 'pinfind'}">${icon('key', 20)}<span><b>${t('Technician? Sign in with PIN')}</b><small>${pinUser && pinUser.name ? t('Continue as {name}', { name: esc(pinUser.name) }) : t('Mobile number and 6-digit PIN')}</small></span></button><div class="orline"><span>${t('or with email')}</span></div>` : '';
+  authShell(`<form id="auth" class="authf" novalidate>${m === 'in' ? body.replace('</p>', '</p>' + pinCta) : body}<div class="err" id="aerr">${esc(msg)}</div>
    <button class="btn pri" style="width:100%;min-height:50px" type="submit">${t(btn)}</button>
    <p style="margin:14px 0 0;display:flex;flex-wrap:wrap;gap:4px 16px">${links}</p>
    ${m === 'in' && !adminExists ? `<div class="setupcall"><b>${t('New workshop?')}</b> ${t('No admin has been set up yet.')} <button type="button" class="btn" data-auth="setup">${t('Set up your workshop')}</button></div>` : ''}</form>`);
-  const pbx = $('#auth [name=pin]'); if (pbx) { pbx.focus(); pbx.addEventListener('input', () => { pbx.value = pbx.value.replace(/\D/g, '').slice(0, 6); if (pbx.value.length === 6) $('#auth').requestSubmit(); }); }
+  const pbx = $('#auth [name=pin]'); if (pbx) { if (m === 'pin') pbx.focus(); pbx.addEventListener('input', () => { pbx.value = pbx.value.replace(/\D/g, '').slice(0, 6); if (pbx.value.length === 6 && m === 'pin') $('#auth').requestSubmit(); }); }
   $('#auth').addEventListener('submit', async e => {
-    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); Object.keys(f).forEach(k => f[k] = String(f[k]).trim()); ['phone', 'wphone'].forEach(k => { if (k in f) { f[k] = joinPhone(f[k + '_cc'], f[k]); delete f[k + '_cc']; } });
+    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); Object.keys(f).forEach(k => f[k] = String(f[k]).trim()); ['phone', 'wphone'].forEach(k => { if (k in f && m !== 'pinfind') { f[k] = joinPhone(f[k + '_cc'], f[k]); delete f[k + '_cc']; } });
     const err = x => { $('#aerr').textContent = x; };
+    if (m === 'pinfind') {
+      const pin = (f.pin || '').replace(/\D/g, ''), pb = e.target.querySelector('[name=pin]'), b = e.target.querySelector('[type=submit]');
+      const lid = (f.lid || '').trim().toLowerCase(), ph = joinPhone(f.phone_cc, f.phone);
+      if (!lid && ph.replace(/\D/g, '').length < 8) { const pe = e.target.querySelector('[name=phone]'); pe.classList.add('bad'); pe.focus(); return err(t('Enter your mobile number')); }
+      if (pin.length !== 6) { pb.classList.add('bad'); pb.focus(); return err(t('Enter your 6-digit PIN')); }
+      b.disabled = true;
+      try {
+        const L = lid ? { loginId: lid, n: '' } : await data.findLogin(ph);
+        if (!L) { b.disabled = false; return err(t('This number is not set up for PIN sign-in. Ask your admin to add you.')); }
+        const u = await data.signInPin(L.loginId, pin);
+        pinUser = { id: L.loginId, name: L.n || (u && u.name || '').split(' ')[0] }; LS.set('fp_pin', pinUser); afterAuth(u);
+      } catch (x) { b.disabled = false; pb.value = ''; pb.focus(); err(/password|credential|user-not-found|invalid/i.test(x && (x.code || x.message) || '') ? t('Wrong PIN. Try again, or ask your admin for a new one.') : (x.message || t('Could not sign in'))); }
+      return;
+    }
     if (m === 'pin') {
       const pin = (f.pin || '').replace(/\D/g, ''), pb = e.target.querySelector('[name=pin]');
       if (pin.length !== 6) { pb.classList.add('bad'); pb.focus(); return err(t('Enter your 6-digit PIN')); }
@@ -147,7 +168,7 @@ function soft() {
 document.addEventListener('focusout', () => { if (pendingR) { pendingR = false; setTimeout(soft, 60); } });
 
 /* ---------- shell ---------- */
-const ICON = {
+const ICON = { key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
   home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', jobs: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/>',
   inv: '<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>', admin: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>', team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c2.6.2 4.6 1.9 5.3 5.4"/>',
 };

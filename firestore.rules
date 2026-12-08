@@ -60,6 +60,11 @@ service cloud.firestore {
     match /suppliers/{id} { allow read: if active(); allow write: if isMgr(); }
     match /pos/{id}       { allow read: if active(); allow write: if isMgr(); }
 
+    // PINs of staff added by an admin, so admins can look them up and resend. Admins only.
+    match /pins/{id} { allow read, write: if isAdmin(); }
+    // Mobile number → login ID for PIN sign-in. Anyone can look up one number (not list them); the PIN is still needed.
+    match /logins/{phone} { allow get: if true; allow list: if false; allow write: if isAdmin(); }
+
     match /moves/{id} {
       allow read: if active();
       allow create: if isMgr();

@@ -1,9 +1,9 @@
 // Data layer: Google Firebase (Auth + Firestore) when configured, otherwise a demo store in this browser.
-import { FIREBASE_CONFIG } from './config.js?v=202612081337';
-import { newId } from './checklist.js?v=202612081337';
-import { lang } from './i18n.js?v=202612081337';
+import { FIREBASE_CONFIG } from './config.js?v=202612081438';
+import { newId } from './checklist.js?v=202612081438';
+import { lang } from './i18n.js?v=202612081438';
 
-export const DB = { insp: {}, appr: {}, profiles: {}, parts: {}, suppliers: {}, pos: {}, moves: [], settings: { workshop: 'Fahas Pro Workshop', phone: '', cur: 'AED' } };
+export const DB = { insp: {}, appr: {}, profiles: {}, pins: {}, parts: {}, suppliers: {}, pos: {}, moves: [], settings: { workshop: 'Fahas Pro Workshop', phone: '', cur: 'AED' } };
 export const PH = {};
 let fb = null, auth = null, fs = null, me = null;
 const subs = [], unsubs = [];
@@ -84,13 +84,20 @@ const STAFF_DOMAIN = 'staff.fahaspro.app';
 export const pinEmail = id => `${String(id).toLowerCase()}@${STAFF_DOMAIN}`;
 const rnd = n => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; };
 export const signInPin = wrap(async (loginId, pin) => signIn(pinEmail(loginId), pin));
+export const phoneKey = ph => { const r = String(ph || '').trim(); let d = r.replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); return d; };
+// Find the sign-in for a mobile number. Returns { loginId, n } or null.
+export async function findLogin(phone) {
+  const k = phoneKey(phone); if (!k) return null;
+  if (!fs) { const p = Object.values({ ...LS.get('fp_demo_users', {}), ...DB.profiles }).find(x => x.pinLogin && phoneKey(x.phone) === k && x.status === 'active'); return p ? { loginId: p.loginId, n: String(p.name).split(' ')[0] } : null; }
+  try { const s = await col('logins').doc(k).get(); return s.exists ? s.data() : null; } catch (e) { return null; }
+}
 // Admin adds a technician or manager. Returns the login ID and PIN to send them; the PIN is not stored.
 export const addStaff = wrap(async p => {
   const role = p.role === 'manager' ? 'manager' : 'technician';
   const pd = String(p.phone || '').replace(/\D/g, '').slice(-9), loginId = (pd ? 's' + pd + '-' : 'trial-') + Math.random().toString(36).slice(2, pd ? 6 : 8);
   const pin = String(100000 + rnd(900000));
   const prof = clean({ name: p.name, email: pinEmail(loginId), role, phone: p.phone || '', empId: p.empId || '', specialty: p.specialty || '', branch: p.branch || '', loginId, pinLogin: true, addedBy: me && me.id, requestedAt: Date.now(), createdAt: Date.now() });
-  if (!fs) { const id = 'demo-' + loginId; DB.profiles[id] = { id, ...prof, status: 'active' }; saveDemoUsers(); emit(); return { id, loginId, pin }; }
+  if (!fs) { const id = 'demo-' + loginId; DB.profiles[id] = { id, ...prof, status: 'active' }; DB.pins[id] = { pin, loginId }; saveDemoUsers(); emit(); return { id, loginId, pin }; }
   // A second Firebase app creates the account so the admin stays signed in.
   const sec = window.firebase.apps.find(a => a.name === 'staff') || window.firebase.initializeApp(FIREBASE_CONFIG, 'staff');
   const sa = sec.auth();
@@ -100,6 +107,10 @@ export const addStaff = wrap(async p => {
   await sec.firestore().collection('users').doc(r.user.uid).set({ ...prof, status: 'pending' });
   await sa.signOut().catch(() => { });
   await col('users').doc(r.user.uid).update({ status: 'active', approvedBy: me.id, approvedAt: Date.now() });
+  // Admin-only copy so admins can look the PIN up later (needs the "pins" rule).
+  await col('pins').doc(r.user.uid).set({ pin, loginId, by: me.id, at: Date.now() }).catch(() => { });
+  // Mobile number → login ID, so staff can sign in with their number and PIN (needs the "logins" rule).
+  if (pd) await col('logins').doc(phoneKey(p.phone)).set({ loginId, n: String(p.name || '').split(' ')[0] }).catch(() => { });
   return { id: r.user.uid, loginId, pin };
 });
 // New PIN: there is no server to change a password, so a fresh sign-in is made and the old one is switched off.
@@ -162,6 +173,7 @@ export async function start() {
     L(col('pos'), s => { DB.pos = toMap(s); }),
     L(col('moves').orderBy('at', 'desc').limit(200), s => { DB.moves = s.docs.map(d => ({ ...d.data(), id: d.id })); }),
     L(col('settings').doc('main'), s => { if (s.exists) DB.settings = { ...DB.settings, ...s.data() }; }),
+    ...(me.role === 'admin' ? [L(col('pins'), s => { DB.pins = toMap(s); })] : []),
   ]);
   emit();
 }

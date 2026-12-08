@@ -1,9 +1,9 @@
 // Admin page: approvals, people and roles, workshop settings, data export, system information.
-import * as data from './data.js?v=202612081337';
-import { DB } from './data.js?v=202612081337';
-import { esc, when, ago, summarize, jobNo, itName, stockUnit } from './checklist.js?v=202612081337';
-import { t } from './i18n.js?v=202612081337';
-import { ccOpts, joinPhone, waNum } from './phone.js?v=202612081337';
+import * as data from './data.js?v=202612081438';
+import { DB } from './data.js?v=202612081438';
+import { esc, when, ago, summarize, jobNo, itName, stockUnit } from './checklist.js?v=202612081438';
+import { t } from './i18n.js?v=202612081438';
+import { ccOpts, joinPhone, waNum } from './phone.js?v=202612081438';
 
 let C, tab = 'approvals', lastStaff = null;
 const SPECS = ['General mechanic', 'Brakes & suspension', 'Electrical & A/C', 'Tyres & alignment', 'Engine & transmission', 'Body & paint'];
@@ -17,6 +17,13 @@ function staffResult() {
   return `<div class="staffres"><b>${t('{name} is ready to sign in', { name: esc(p.name) })}</b><div class="note-s">${t('PIN (shown only now)')}</div><div class="pinshow">${esc(r.pin)}</div>
    ${p.phone ? '' : `<p class="note-s" style="margin-top:0">${t('No mobile number, so use Copy message, or open the link on another phone or in a private window (opening it here would sign you out as admin).')}</p>`}<div class="acts">${p.phone ? `<a class="btn wab" href="${esc(waLink(p, inviteText(p, r)))}" target="_blank" rel="noopener">${t('Send on WhatsApp')}</a>` : `<a class="btn wab" href="https://wa.me/?text=${encodeURIComponent(inviteText(p, r))}" target="_blank" rel="noopener">${t('Share on WhatsApp')}</a>`}<button class="btn" data-ad="copyinv">${t('Copy message')}</button><button class="btn" data-ad="closeinv">${t('Done')}</button></div>
    <p class="note-s" dir="ltr" style="word-break:break-all;margin-bottom:0">${esc(pinLink(p, r.loginId))}</p></div>`;
+}
+const shownPins = new Set();
+function pinCtl(p) {
+  const k = DB.pins[p.id];
+  if (!k) return `<span class="note-s">${t('PIN not saved')}</span><button class="btn mini" data-ad="newpin" data-id="${esc(p.id)}">${t('New PIN')}</button>`;
+  const on = shownPins.has(p.id);
+  return `<button class="btn mini" data-ad="pinshow" data-id="${esc(p.id)}" dir="ltr" style="font-weight:700;letter-spacing:.15em">${on ? esc(k.pin) : '••••••'}</button>${p.phone ? `<a class="btn mini wab" href="${esc(waLink(p, inviteText(p, k)))}" target="_blank" rel="noopener">${t('Send PIN')}</a>` : `<button class="btn mini" data-ad="copypin" data-id="${esc(p.id)}">${t('Copy invite')}</button>`}<button class="btn mini" data-ad="newpin" data-id="${esc(p.id)}">${t('New PIN')}</button>`;
 }
 function addStaffBox() {
   return `<div class="box"><h3>${t('Add a technician or manager')}</h3><p class="note-s" style="margin-top:0">${t('They get a link and a 6-digit PIN on WhatsApp. No email or registration needed.')} ${t('Leave the mobile empty to make a trial account.')}</p>
@@ -50,8 +57,8 @@ export function adminHTML() {
     const order = { admin: 0, manager: 1, technician: 2 };
     body = addStaffBox() + `<div class="box scroll" style="padding:4px 14px"><table class="t stack"><thead><tr><th>${t('Name')}</th><th>${t('Details')}</th><th>${t('Role')}</th><th>${t('Status')}</th></tr></thead><tbody>${ppl.filter(p => p.status !== 'pending' && !p.replacedBy).sort((a, b) => order[a.role] - order[b.role] || a.name.localeCompare(b.name)).map(p => {
       const self = p.id === C.me().id;
-      const quick = !self && p.status === 'active' ? `<div class="acts" style="margin-top:6px">${p.phone ? `<a class="btn mini wab" href="${esc(waLink(p, t('Hi {name}', { name: String(p.name).split(' ')[0] })))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}${p.pinLogin ? `<button class="btn mini" data-ad="newpin" data-id="${esc(p.id)}">${t('New PIN')}</button>` : ''}</div>` : '';
-      return `<tr><td><b>${esc(p.name)}</b><br><small dir="ltr" class="note-s">${esc(p.pinLogin ? (p.phone || t('PIN sign-in')) : p.email)}</small>${quick}</td><td><small>${detail(p) || '–'}</small></td>
+      const quick = !self && p.status === 'active' ? `<div class="acts" style="margin-top:6px">${p.phone ? `<a class="btn mini wab" href="${esc(waLink(p, t('Hi {name}', { name: String(p.name).split(' ')[0] })))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}${p.pinLogin ? pinCtl(p) : ''}</div>` : '';
+      return `<tr><td><b>${esc(p.name)}</b><br><small dir="ltr" class="note-s">${esc(p.pinLogin ? (p.phone || t('Login ID') + ': ' + p.loginId) : p.email)}</small>${quick}</td><td><small>${detail(p) || '–'}</small></td>
       <td>${self ? roleL(p.role) : `<select data-arole-set="${esc(p.id)}"><option value="technician" ${p.role === 'technician' ? 'selected' : ''}>${t('Technician')}</option><option value="manager" ${p.role === 'manager' ? 'selected' : ''}>${t('Manager')}</option><option value="admin" ${p.role === 'admin' ? 'selected' : ''}>${t('Admin')}</option></select>`}</td>
       <td>${self ? statusL(p.status) : `<select data-astatus="${esc(p.id)}"><option value="active" ${p.status === 'active' ? 'selected' : ''}>${t('Active')}</option><option value="disabled" ${p.status === 'disabled' ? 'selected' : ''}>${t('Disabled')}</option><option value="rejected" ${p.status === 'rejected' ? 'selected' : ''}>${t('Rejected')}</option></select>`}</td></tr>`;
     }).join('')}</tbody></table></div>
@@ -106,6 +113,8 @@ export async function click(el, d) {
     }
     if (d.ad === 'copyinv' && lastStaff) { try { await navigator.clipboard.writeText(inviteText(lastStaff.p, lastStaff.r)); C.toast(t('Copied')); } catch (e) { C.toast(t('Could not copy')); } return true; }
     if (d.ad === 'closeinv') { lastStaff = null; C.render(); return true; }
+    if (d.ad === 'pinshow') { shownPins.has(d.id) ? shownPins.delete(d.id) : shownPins.add(d.id); C.render(); return true; }
+    if (d.ad === 'copypin') { const p = DB.profiles[d.id], k = DB.pins[d.id]; try { await navigator.clipboard.writeText(inviteText(p, k)); C.toast(t('Copied')); } catch (e) { C.toast(t('Could not copy')); } return true; }
     if (d.ad === 'approve') {
       const sel = document.querySelector(`[data-arole="${CSS.escape(d.id)}"]`), patch = { status: 'active' };
       if (sel && C.isAdmin()) patch.role = sel.value;

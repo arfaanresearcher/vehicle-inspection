@@ -1,5 +1,5 @@
 // Checklist definitions, metric specs and wear maths. Edit specs here to match OEM data.
-import { lang, locale } from './i18n.js?v=202612081337';
+import { lang, locale } from './i18n.js?v=202612081438';
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export const fmt = (n, d = 0) => Number(n || 0).toLocaleString('en-GB', { maximumFractionDigits: d, minimumFractionDigits: d });
