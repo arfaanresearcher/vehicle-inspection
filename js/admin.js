@@ -1,8 +1,8 @@
 // Admin page: approvals, people and roles, workshop settings, data export, system information.
-import * as data from './data.js?v=202612081218';
-import { DB } from './data.js?v=202612081218';
-import { esc, when, ago, summarize, jobNo, itName, stockUnit } from './checklist.js?v=202612081218';
-import { t } from './i18n.js?v=202612081218';
+import * as data from './data.js?v=202612081221';
+import { DB } from './data.js?v=202612081221';
+import { esc, when, ago, summarize, jobNo, itName, stockUnit } from './checklist.js?v=202612081221';
+import { t } from './i18n.js?v=202612081221';
 
 let C, tab = 'approvals';
 export const init = c => { C = c; };
