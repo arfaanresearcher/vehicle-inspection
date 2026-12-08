@@ -1,8 +1,8 @@
 // PDF reports in English or Arabic (right-to-left), using IBM Plex Sans Arabic for both scripts.
-import { SECTIONS, ST, spec, reading, action, summarize, scoreRgb, itemsFor, secsFor, inType, fmt, when, jobNo, BY, itName, secName, stLabel, unitL } from './checklist.js?v=202612081214';
-import { DB, getPhoto } from './data.js?v=202612081214';
-import { BRAND } from './config.js?v=202612081214';
-import { t } from './i18n.js?v=202612081214';
+import { SECTIONS, ST, spec, reading, action, summarize, scoreRgb, itemsFor, secsFor, inType, fmt, when, jobNo, BY, itName, secName, stLabel, unitL } from './checklist.js?v=202612081218';
+import { DB, getPhoto } from './data.js?v=202612081218';
+import { BRAND } from './config.js?v=202612081218';
+import { t } from './i18n.js?v=202612081218';
 
 let FONT = null;
 async function loadFont() {
@@ -57,7 +57,7 @@ export async function buildReport(x, nameOf, l = 'en') {
   const partOf = Object.fromEntries((a.parts || []).map(p => [p.item_id, p]));
   head(k, T(x.type === 'major' ? 'Major vehicle inspection report' : 'Minor vehicle inspection report'), `${T('Job')} ${jobNo(x)}  |  ${T('Inspected')} ${when(x.submittedAt, L)}  |  ${T('Approved')} ${when(a.at, L)}`);
   doc.setFillColor(0, 160, 90); doc.roundedRect(RX(158, 38), 9, 38, 12, 2, 2, 'F'); doc.setTextColor(255); font('bold', 11); doc.text(P(T('APPROVED')), RX(158, 38) + 19, 16.8, { align: 'center' });
-  const info = [[T('Vehicle'), [x.vehicle.year, x.vehicle.make, x.vehicle.model].filter(Boolean).join(' ') || '-', T('Owner'), x.owner.name], [T('Plate'), x.vehicle.plate, T('Mobile'), x.owner.phone], [T('VIN'), x.vehicle.vin || '-', T('Email'), x.owner.email || '-'], [T('Odometer'), `${fmt(odo)} ${unitL('km', L)}`, T('Fuel'), T(x.vehicle.fuel || 'Petrol')], [T('Technician'), nameOf(x.techId), T('Approved by'), nameOf(a.by)]];
+  const info = [[T('Vehicle'), [x.vehicle.year, x.vehicle.make, x.vehicle.model].filter(Boolean).join(' ') || '-', T('Owner'), x.owner.name], [T('Plate'), x.vehicle.plate, T('Mobile'), ((x.owner.cc && !/^\+/.test(x.owner.phone || '') ? x.owner.cc + ' ' : '') + (x.owner.phone || ''))], [T('VIN'), x.vehicle.vin || '-', T('Email'), x.owner.email || '-'], [T('Odometer'), `${fmt(odo)} ${unitL('km', L)}`, T('Fuel'), T(x.vehicle.fuel || 'Petrol')], [T('Technician'), nameOf(x.techId), T('Approved by'), nameOf(a.by)]];
   table(k, { startY: 37, theme: 'plain', styles: { fontSize: 9, cellPadding: 1.3, textColor: 30 } }, [{ key: 'l1', w: 26, bold: true }, { key: 'v1' }, { key: 'l2', w: 26, bold: true }, { key: 'v2' }], info.map(r => ({ l1: P(r[0]), v1: P(r[1]), l2: P(r[2]), v2: P(r[3]) })));
   let y = doc.lastAutoTable.finalY + 5; const c = scoreRgb(s.score);
   doc.setDrawColor(225); doc.setLineWidth(.3); doc.roundedRect(14, y, 182, 32, 3, 3);

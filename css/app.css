@@ -239,3 +239,24 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .pcard select,table.t select,.fi select{min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:4px 8px;font-size:14px}
 .tabbar button{position:relative}
 .badge{position:absolute;top:6px;inset-inline-end:calc(50% - 22px);background:var(--rep);color:#fff;font-style:normal;font-size:11px;font-weight:700;min-width:18px;height:18px;border-radius:9px;display:grid;place-items:center;padding:0 4px}
+
+/* auth layout v2 */
+.login .artTop{display:flex;align-items:center;gap:10px;position:relative;z-index:1}
+.login .artMid{position:relative;z-index:1;margin:auto 0}
+.login .langM{display:none;margin-inline-start:auto}
+.authTop{display:flex;justify-content:flex-end;margin-bottom:8px}
+.login .authp form{padding:0;max-width:none}
+.steps3{list-style:none;padding:0;margin:28px 0 0;display:grid;gap:14px;max-width:44ch}
+.steps3 li{display:flex;gap:12px;align-items:flex-start}
+.steps3 b{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#0a5cff;color:#fff;font-size:14px}
+.steps3 li:nth-child(3) b{background:#00c46e}
+.steps3 strong{display:block;color:#fff;font-size:15px}
+.steps3 span{color:#b9c2cd;font-size:14px;line-height:1.45}
+@media(min-width:761px){.login .art{position:sticky;top:0;height:100vh}.authp{padding-block:40px}}
+@media(max-width:760px){.authTop{display:none}.login .langM{display:block}.steps3{display:none}.login .artMid{margin:0}}
+
+.phw{display:flex;gap:8px}
+.phw select{flex:0 0 auto;width:auto;min-width:104px}
+.phw input{flex:1;min-width:0}
+.authTop .x.langb{color:var(--ink);border-color:var(--line);margin:0}
+.login .art svg.big{display:none}

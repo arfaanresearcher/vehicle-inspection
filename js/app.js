@@ -1,13 +1,13 @@
 // Fahas Pro app shell: login, navigation, inspection wizard, manager review, team. Arabic by default, English toggle.
-import * as data from './data.js?v=202612081214';
-import { DB, getMe, isDemo, local as LS } from './data.js?v=202612081214';
-import { esc, fmt, when, ago, jobNo, isToday, SEC, BY, ST, CHK, inType, itemsFor, secsFor, spec, ev, action, reading, summarize, scoreCol, vinInfo, newId, itName, secName, stLabel, chkLabel, unitL, stockUnit } from './checklist.js?v=202612081214';
-import { buildReport, buildBlank, deliver } from './pdf.js?v=202612081214';
-import { dashHTML } from './dashboard.js?v=202612081214';
-import * as inv from './inventory.js?v=202612081214';
-import * as adm from './admin.js?v=202612081214';
-import { BRAND } from './config.js?v=202612081214';
-import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js?v=202612081214';
+import * as data from './data.js?v=202612081218';
+import { DB, getMe, isDemo, local as LS } from './data.js?v=202612081218';
+import { esc, fmt, when, ago, jobNo, isToday, SEC, BY, ST, CHK, inType, itemsFor, secsFor, spec, ev, action, reading, summarize, scoreCol, vinInfo, newId, itName, secName, stLabel, chkLabel, unitL, stockUnit } from './checklist.js?v=202612081218';
+import { buildReport, buildBlank, deliver } from './pdf.js?v=202612081218';
+import { dashHTML } from './dashboard.js?v=202612081218';
+import * as inv from './inventory.js?v=202612081218';
+import * as adm from './admin.js?v=202612081218';
+import { BRAND } from './config.js?v=202612081218';
+import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js?v=202612081218';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const toast = m => { const el = $('#toast'); el.textContent = m; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 3000); };
@@ -39,13 +39,20 @@ let regRole = null, adminExists = true, unwatchMe = null;
 const brandHTML = () => `<a class="brand" href="index.html"><img src="assets/logo.svg" alt="">${lang() === 'ar' ? `${BRAND.ar} <small>${BRAND.name}</small>` : `${BRAND.name} <small class="ar">${BRAND.ar}</small>`}</a>`;
 function authShell(inner) {
   document.body.className = 'nowrap';
-  $('#root').innerHTML = `<div class="login"><div class="art"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;position:relative;z-index:1">${brandHTML()}${langBtn('x')}</div>
-   <div style="position:relative;z-index:1"><h1>${t('Inspect. Approve. Deliver.')}</h1><p>${t('Digital vehicle inspections, approved and delivered.')}</p>${DB.settings._loaded ? `<p style="color:#fff;font-weight:600">${esc(DB.settings.workshop)}</p>` : ''}</div>
+  $('#root').innerHTML = `<div class="login"><div class="art"><div class="artTop">${brandHTML()}<span class="langM">${langBtn('x')}</span></div>
+   <div class="artMid"><h1>${t('Inspect. Approve. Deliver.')}</h1><p>${t('Digital vehicle inspections, approved and delivered.')}</p>${DB.settings._loaded ? `<p style="color:#fff;font-weight:600">${esc(DB.settings.workshop)}</p>` : ''}
+   <ol class="steps3"><li><b>1</b><span><strong>${t('Technician inspects')}</strong>${t('60 checkpoints on the phone, with specs and wear %.')}</span></li><li><b>2</b><span><strong>${t('Manager approves')}</strong>${t('Reviews live, adds parts, approves in one tap.')}</span></li><li><b>3</b><span><strong>${t('Owner receives')}</strong>${t('A clear PDF report in English or Arabic.')}</span></li></ol></div>
    <svg class="big" viewBox="0 0 200 120" aria-hidden="true"><path d="M20 110a80 80 0 0 1 160 0" fill="none" stroke="#2a313c" stroke-width="18" stroke-linecap="round"/><path d="M20 110a80 80 0 0 1 120-69" fill="none" stroke="#0a5cff" stroke-width="18" stroke-linecap="round"/><path d="M78 104l16 16 34-38" fill="none" stroke="#00c46e" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-   <div class="authp">${inner}</div></div>`;
+   <div class="authp"><div class="authTop">${langBtn('x')}</div>${inner}</div></div>`;
   $$('#root [data-lang]').forEach(b => b.addEventListener('click', () => { setLang(b.dataset.lang); renderLogin(); }));
   $$('#root [data-auth]').forEach(b => b.addEventListener('click', () => { authMode = b.dataset.auth; if (b.dataset.role) regRole = b.dataset.role; if (authMode === 'up' && !b.dataset.role) regRole = null; renderLogin(); }));
 }
+const CC = [['+971', 'UAE'], ['+966', 'KSA'], ['+974', 'QA'], ['+965', 'KW'], ['+973', 'BH'], ['+968', 'OM'], ['+962', 'JO'], ['+20', 'EG'], ['+961', 'LB'], ['+91', 'IN'], ['+92', 'PK'], ['+63', 'PH'], ['+44', 'UK'], ['+1', 'US']];
+const ccOpts = sel => CC.map(([c, n]) => `<option value="${c}"${c === sel ? ' selected' : ''}>${n} ${c}</option>`).join('');
+// Join a country code and a local number into +CC NUMBER (drops a leading 0; keeps numbers already typed with + or 00).
+const joinPhone = (cc, n) => { n = String(n || '').trim(); if (!n) return ''; if (/^(\+|00)/.test(n)) return '+' + n.replace(/^00/, '').replace(/[^\d]/g, ''); return (cc || '+971') + ' ' + n.replace(/\D/g, '').replace(/^0+/, ''); };
+const splitPhone = v => { v = String(v || ''); const c = CC.map(x => x[0]).sort((a, b) => b.length - a.length).find(x => v.startsWith(x)); return c ? [c, v.slice(c.length).trim()] : ['+971', v]; };
+const PHF = (name, label, req) => `<label class="fld"><span>${t(label)}${req ? ' <i>*</i>' : ''}</span><div class="phw"><select name="${name}_cc" aria-label="${t('Country code')}" dir="ltr">${ccOpts('+971')}</select><input name="${name}" type="tel" inputmode="tel" autocomplete="tel-national" dir="ltr" placeholder="50 123 4567"></div></label>`;
 const FLD = (name, label, attrs = '', req) => `<label class="fld"><span>${t(label)}${req ? ' <i>*</i>' : ''}</span><input name="${name}" ${attrs}></label>`;
 function renderLogin(msg = '') {
   if (unwatchMe) { unwatchMe(); unwatchMe = null; }
@@ -61,12 +68,12 @@ function renderLogin(msg = '') {
   else if (m === 'up') {
     const r = ROLE_INFO[regRole];
     body = `<button type="button" class="mini" data-auth="up">${t('← Change role')}</button><h2 style="margin-top:10px">${t(regRole === 'manager' ? 'Register as a manager' : 'Register as a technician')}</h2><p class="note-s" style="margin-top:0">${t(r.desc)}</p>
-    ${FLD('name', 'Full name', 'autocomplete="name" required', 1)}${FLD('email', 'Email', 'type="email" autocomplete="email" inputmode="email" dir="ltr" required', 1)}${FLD('phone', 'Mobile', 'type="tel" inputmode="tel" dir="ltr" placeholder="05x xxx xxxx"', 1)}
+    ${FLD('name', 'Full name', 'autocomplete="name" required', 1)}${FLD('email', 'Email', 'type="email" autocomplete="email" inputmode="email" dir="ltr" required', 1)}${PHF('phone', 'Mobile', 1)}
     ${regRole === 'technician' ? `<div class="g2">${FLD('empId', 'Employee ID', 'dir="ltr" placeholder="T-001"')}<label class="fld"><span>${t('Specialty')}</span><select name="specialty">${SPECIALTIES.map(s => `<option value="${s}">${t(s)}</option>`).join('')}</select></label></div>` : FLD('branch', 'Branch or department', 'placeholder="' + t('e.g. Service reception') + '"')}
     ${FLD('pw', 'Password', 'type="password" autocomplete="new-password" minlength="6" dir="ltr" required', 1)}`;
   } else if (m === 'setup') body = `<h2>${t('Set up your workshop')}</h2><p class="note-s" style="margin-top:0">${t('This creates the admin account. It is only done once; everyone else registers and you approve them.')}</p>
-    <h3 class="sub">${t('Workshop')}</h3>${FLD('workshop', 'Workshop name', 'required', 1)}<div class="g2">${FLD('wphone', 'Workshop phone', 'type="tel" inputmode="tel" dir="ltr"')}${FLD('cur', 'Currency', 'value="AED" maxlength="4" dir="ltr"')}</div>
-    <h3 class="sub">${t('Admin account')}</h3>${FLD('name', 'Full name', 'autocomplete="name" required', 1)}${FLD('email', 'Email', 'type="email" autocomplete="email" inputmode="email" dir="ltr" required', 1)}${FLD('phone', 'Mobile', 'type="tel" inputmode="tel" dir="ltr"')}${FLD('pw', 'Password', 'type="password" autocomplete="new-password" minlength="6" dir="ltr" required', 1)}`;
+    <h3 class="sub">${t('Workshop')}</h3>${FLD('workshop', 'Workshop name', 'required', 1)}${PHF('wphone', 'Workshop phone')}${FLD('cur', 'Currency', 'value="AED" maxlength="4" dir="ltr"')}
+    <h3 class="sub">${t('Admin account')}</h3>${FLD('name', 'Full name', 'autocomplete="name" required', 1)}${FLD('email', 'Email', 'type="email" autocomplete="email" inputmode="email" dir="ltr" required', 1)}${PHF('phone', 'Mobile')}${FLD('pw', 'Password', 'type="password" autocomplete="new-password" minlength="6" dir="ltr" required', 1)}`;
   const btn = { in: 'Sign in', forgot: 'Send reset link', up: 'Send registration', setup: 'Create workshop and admin' }[m];
   const links = m === 'in' ? `<button type="button" class="linkb" data-auth="up">${t('Create an account')}</button>${!isDemo() ? `<button type="button" class="linkb" data-auth="forgot">${t('Forgot password?')}</button>` : ''}`
     : `<button type="button" class="linkb" data-auth="in">${t('I have an account')}</button>`;
@@ -75,7 +82,7 @@ function renderLogin(msg = '') {
    <p style="margin:14px 0 0;display:flex;flex-wrap:wrap;gap:4px 16px">${links}</p>
    ${m === 'in' && !adminExists ? `<div class="setupcall"><b>${t('New workshop?')}</b> ${t('No admin has been set up yet.')} <button type="button" class="btn" data-auth="setup">${t('Set up your workshop')}</button></div>` : ''}</form>`);
   $('#auth').addEventListener('submit', async e => {
-    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); Object.keys(f).forEach(k => f[k] = String(f[k]).trim());
+    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); Object.keys(f).forEach(k => f[k] = String(f[k]).trim()); ['phone', 'wphone'].forEach(k => { if (k in f) { f[k] = joinPhone(f[k + '_cc'], f[k]); delete f[k + '_cc']; } });
     const err = x => { $('#aerr').textContent = x; };
     const need = m === 'setup' ? ['workshop', 'name', 'email', 'pw'] : m === 'up' ? ['name', 'email', 'phone', 'pw'] : ['email'];
     e.target.querySelectorAll('.bad').forEach(el => el.classList.remove('bad'));
@@ -204,7 +211,7 @@ const stepName = (k, l) => k === 'veh' ? t('Vehicle & owner', null, l) : k === '
 const g = p => p.split('.').reduce((o, k) => o == null ? o : o[k], D) ?? '';
 const pctOf = x => { const s = summarize(x); return Math.round(s.done / s.total * 100); };
 function newDraft(type) {
-  D = { id: newId().replace(/-/g, '').slice(0, 16), rev: 0, type, createdAt: Date.now(), techId: me().id, vehicle: { plate: '', make: '', model: '', year: '', vin: '', odo: '', fuel: 'Petrol' }, owner: { name: '', phone: '', email: '', lang: lang() }, items: {}, photos: {}, notes: '', confirm: false };
+  D = { id: newId().replace(/-/g, '').slice(0, 16), rev: 0, type, createdAt: Date.now(), techId: me().id, vehicle: { plate: '', make: '', model: '', year: '', vin: '', odo: '', fuel: 'Petrol' }, owner: { name: '', cc: '+971', phone: '', email: '', lang: lang() }, items: {}, photos: {}, notes: '', confirm: false };
   stepIx = 0; saveDraft(); go('wiz');
 }
 function saveDraft() {
@@ -235,7 +242,7 @@ function vehHTML() {
   <div class="box"><h3>${t('Vehicle')}</h3><div class="g2">${F('vehicle.plate', 'Plate number', 'autocapitalize="characters" dir="ltr"', 1)}${F('vehicle.odo', 'Odometer (km)', 'inputmode="numeric" dir="ltr"', 1)}</div>
   ${F('vehicle.vin', 'VIN (17 characters)', 'maxlength="17" autocapitalize="characters" dir="ltr"')}
   <div class="g2">${F('vehicle.make', 'Make')}${F('vehicle.model', 'Model')}${F('vehicle.year', 'Model year', 'inputmode="numeric" dir="ltr"')}<label class="fld"><span>${t('Fuel')}</span><select data-f="vehicle.fuel">${FUEL.map(f => `<option value="${f}" ${D.vehicle.fuel === f ? 'selected' : ''}>${t(f)}</option>`).join('')}</select></label></div></div>
-  <div class="box"><h3>${t('Owner')}</h3>${F('owner.name', 'Owner name', 'autocomplete="off"', 1)}<div class="g2">${F('owner.phone', 'Mobile (WhatsApp)', 'inputmode="tel" placeholder="05x xxx xxxx" dir="ltr"', 1)}${F('owner.email', 'Email', 'inputmode="email" dir="ltr"')}</div>
+  <div class="box"><h3>${t('Owner')}</h3>${F('owner.name', 'Owner name', 'autocomplete="off"', 1)}<div class="g2"><label class="fld"><span>${t('Mobile (WhatsApp)')} <i>*</i></span><div class="phw"><select data-f="owner.cc" aria-label="${t('Country code')}" dir="ltr">${ccOpts(D.owner.cc || '+971')}</select><input data-f="owner.phone" value="${esc(g('owner.phone'))}" type="tel" inputmode="tel" placeholder="50 123 4567" dir="ltr"></div></label>${F('owner.email', 'Email', 'inputmode="email" dir="ltr"')}</div>
   <label class="fld"><span>${t('Report language for the owner')}</span><select data-f="owner.lang"><option value="ar" ${D.owner.lang !== 'en' ? 'selected' : ''}>العربية</option><option value="en" ${D.owner.lang === 'en' ? 'selected' : ''}>English</option></select></label></div>`;
 }
 function ctlHTML(it, val) {
@@ -331,7 +338,7 @@ function detailHTML() {
   <div class="wrap narrow">
   ${prog ? `<div class="box"><h3><span class="dot"></span> ${t('{name} is on “{step}”', { name: esc(nm(x.techId)), step: esc(x.step || t('Vehicle & owner')) })}</h3><div class="bar" style="height:12px"><i data-w="${x.progress || 0}" style="background:var(--acc)"></i></div><p class="note-s">${t('{p}% done · updated {ago}. Readings so far are below; this page updates live.', { p: x.progress || 0, ago: ago(x.updatedAt) })}</p>${x.techId === me().id ? `<button class="btn pri" data-a="resume-server">${t('Continue this inspection')}</button>` : ''}</div>` : ''}
   <div class="box"><div class="hero2">${dialHTML(s.score)}<div>${tallyHTML(s)}
-  <div class="kv" style="margin-top:12px"><span>${t('Owner')}</span><b>${esc(x.owner.name)}</b><span>${t('Mobile')}</span><b dir="ltr" style="text-align:start">${esc(x.owner.phone)}</b><span>${t('Odometer')}</span><b>${fmt(odo)} ${unitL('km')}</b><span>${t('Technician')}</span><b>${esc(nm(x.techId))}${x.submittedAt ? ' · ' + when(x.submittedAt) : ''}</b>${a ? `<span>${t(a.decision === 'approved' ? 'Approved' : 'Returned')}</span><b>${esc(nm(a.by))} · ${when(a.at)}</b>` : ''}${a && a.completedAt ? `<span>${t('Completed')}</span><b>${when(a.completedAt)}</b>` : ''}</div></div></div></div>
+  <div class="kv" style="margin-top:12px"><span>${t('Owner')}</span><b>${esc(x.owner.name)}</b><span>${t('Mobile')}</span><b dir="ltr" style="text-align:start">${esc((x.owner.cc && !/^\+/.test(x.owner.phone) ? x.owner.cc + ' ' : '') + x.owner.phone)}</b><span>${t('Odometer')}</span><b>${fmt(odo)} ${unitL('km')}</b><span>${t('Technician')}</span><b>${esc(nm(x.techId))}${x.submittedAt ? ' · ' + when(x.submittedAt) : ''}</b>${a ? `<span>${t(a.decision === 'approved' ? 'Approved' : 'Returned')}</span><b>${esc(nm(a.by))} · ${when(a.at)}</b>` : ''}${a && a.completedAt ? `<span>${t('Completed')}</span><b>${when(a.completedAt)}</b>` : ''}</div></div></div></div>
   ${a && a.decision === 'returned' ? `<div class="box" style="border-color:var(--rep)"><h3>${t("Manager's note")}</h3><p style="margin:0">${esc(a.comment)}</p></div>` : ''}
   ${x.notes ? `<div class="box"><h3>${t('Technician notes')}</h3><p style="margin:0;white-space:pre-wrap">${esc(x.notes)}</p></div>` : ''}
   <div class="box"><h3>${flags.length ? t('{n} items need attention', { n: flags.length }) : t(prog ? 'Nothing flagged yet' : 'Nothing needs attention')}</h3>${flags.map(r => flagRow(r, odo, `<small>${esc(action(r.it, r.e))}${r.val.note ? ` · “${esc(r.val.note)}”` : ''}</small><div class="bar"><i data-w="${Math.round(r.e.w)}" style="background:${ST[r.e.st].c}"></i></div>${(x.photoIds || []).includes(r.it.id) ? `<img data-ph="${esc(x.id + '__' + r.it.id)}" alt="${esc(itName(r.it))}" hidden>` : ''}${prog ? '' : partLine(r)}`)).join('')}
@@ -342,7 +349,7 @@ function detailHTML() {
   ${st === 'returned' && x.techId === me().id ? `<div class="box"><button class="btn pri" data-a="fix">${t('Fix & resubmit')}</button></div>` : ''}
   <div style="height:40px"></div></div>`;
 }
-function waNum(p) { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.length === 10 && d.startsWith('05')) d = '971' + d.slice(1); return d; }
+function waNum(p, cc) { const raw = String(p || '').trim(); let d = raw.replace(/\D/g, ''); if (raw.startsWith('+')) return d; if (d.startsWith('00')) return d.slice(2); if (cc) return cc.replace(/\D/g, '') + d.replace(/^0+/, ''); if (d.length === 10 && d.startsWith('05')) d = '971' + d.slice(1); return d; }
 function ownerMsg(x, s) {
   const l = x.owner.lang === 'en' ? 'en' : 'ar', a = curAppr(x) || {}, total = Object.values(a.est || {}).reduce((tt, v) => tt + (+v || 0), 0);
   const car = [x.vehicle.make, x.vehicle.model].filter(Boolean).join(' ') || t('vehicle', null, l);
@@ -353,7 +360,7 @@ function ownerMsg(x, s) {
     + `\n\n${t('Full report attached (PDF). Job {job}.', { job: jobNo(x) }, l)}\n${DB.settings.workshop}${DB.settings.phone ? ' · ' + DB.settings.phone : ''}`;
 }
 function reportActs(x, s) {
-  const n = waNum(x.owner.phone), msg = ownerMsg(x, s), a = curAppr(x);
+  const n = waNum(x.owner.phone, x.owner.cc), msg = ownerMsg(x, s), a = curAppr(x);
   const parts = (a.parts || []).map(l => { const p = DB.parts[l.part_id]; return p ? `${esc(p.name)} × ${l.qty} ${esc(stockUnit(p.unit))}` : ''; }).filter(Boolean);
   return `<div class="box"><h3>${t('Send to owner')}</h3><div class="acts"><button class="btn pri" data-a="pdf">${t('Send PDF report')}</button>${n ? `<a class="btn okb" href="https://wa.me/${n}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">${t('WhatsApp message')}</a>` : ''}<button class="btn" data-a="copymsg">${t('Copy message')}</button></div><p class="note-s">${t('On a phone, Send PDF report opens the share sheet with the PDF attached: choose WhatsApp and the owner. On a computer it downloads the PDF.')} ${t('Report language: {l}.', { l: x.owner.lang === 'en' ? 'English' : 'العربية' })}${x.owner.email ? ` ${t('Email')}: <span dir="ltr">${esc(x.owner.email)}</span>` : ''}</p></div>
   ${parts.length || isMgr() ? `<div class="box"><h3>${t('Parts for this job')}</h3>${parts.length ? `<p style="margin:0 0 10px">${parts.join('<br>')}</p>` : `<p class="note-s" style="margin-top:0">${t('No parts were reserved.')}</p>`}${isMgr() && !a.completedAt ? `<button class="btn" data-a="complete">${t(parts.length ? 'Mark job completed (takes parts out of stock)' : 'Mark job completed')}</button>` : a.completedAt ? `<p class="note-s">${t('Completed')} ${when(a.completedAt)}.</p>` : ''}</div>` : ''}`;
