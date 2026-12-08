@@ -1,7 +1,7 @@
 // Data layer: Google Firebase (Auth + Firestore) when configured, otherwise a demo store in this browser.
-import { FIREBASE_CONFIG } from './config.js?v=202612081241';
-import { newId } from './checklist.js?v=202612081241';
-import { lang } from './i18n.js?v=202612081241';
+import { FIREBASE_CONFIG } from './config.js?v=202612081336';
+import { newId } from './checklist.js?v=202612081336';
+import { lang } from './i18n.js?v=202612081336';
 
 export const DB = { insp: {}, appr: {}, profiles: {}, parts: {}, suppliers: {}, pos: {}, moves: [], settings: { workshop: 'Fahas Pro Workshop', phone: '', cur: 'AED' } };
 export const PH = {};
@@ -87,7 +87,7 @@ export const signInPin = wrap(async (loginId, pin) => signIn(pinEmail(loginId), 
 // Admin adds a technician or manager. Returns the login ID and PIN to send them; the PIN is not stored.
 export const addStaff = wrap(async p => {
   const role = p.role === 'manager' ? 'manager' : 'technician';
-  const loginId = 's' + String(p.phone || '').replace(/\D/g, '').slice(-9) + '-' + Math.random().toString(36).slice(2, 6);
+  const pd = String(p.phone || '').replace(/\D/g, '').slice(-9), loginId = (pd ? 's' + pd + '-' : 'trial-') + Math.random().toString(36).slice(2, pd ? 6 : 8);
   const pin = String(100000 + rnd(900000));
   const prof = clean({ name: p.name, email: pinEmail(loginId), role, phone: p.phone || '', empId: p.empId || '', specialty: p.specialty || '', branch: p.branch || '', loginId, pinLogin: true, addedBy: me && me.id, requestedAt: Date.now(), createdAt: Date.now() });
   if (!fs) { const id = 'demo-' + loginId; DB.profiles[id] = { id, ...prof, status: 'active' }; saveDemoUsers(); emit(); return { id, loginId, pin }; }

@@ -1,9 +1,9 @@
 // Admin page: approvals, people and roles, workshop settings, data export, system information.
-import * as data from './data.js?v=202612081241';
-import { DB } from './data.js?v=202612081241';
-import { esc, when, ago, summarize, jobNo, itName, stockUnit } from './checklist.js?v=202612081241';
-import { t } from './i18n.js?v=202612081241';
-import { ccOpts, joinPhone, waNum } from './phone.js?v=202612081241';
+import * as data from './data.js?v=202612081336';
+import { DB } from './data.js?v=202612081336';
+import { esc, when, ago, summarize, jobNo, itName, stockUnit } from './checklist.js?v=202612081336';
+import { t } from './i18n.js?v=202612081336';
+import { ccOpts, joinPhone, waNum } from './phone.js?v=202612081336';
 
 let C, tab = 'approvals', lastStaff = null;
 const SPECS = ['General mechanic', 'Brakes & suspension', 'Electrical & A/C', 'Tyres & alignment', 'Engine & transmission', 'Body & paint'];
@@ -15,13 +15,13 @@ function staffResult() {
   if (!lastStaff) return '';
   const { p, r } = lastStaff;
   return `<div class="staffres"><b>${t('{name} is ready to sign in', { name: esc(p.name) })}</b><div class="note-s">${t('PIN (shown only now)')}</div><div class="pinshow">${esc(r.pin)}</div>
-   <div class="acts"><a class="btn wab" href="${esc(waLink(p, inviteText(p, r)))}" target="_blank" rel="noopener">${t('Send on WhatsApp')}</a><button class="btn" data-ad="copyinv">${t('Copy message')}</button><button class="btn" data-ad="closeinv">${t('Done')}</button></div>
+   ${p.phone ? '' : `<p class="note-s" style="margin-top:0">${t('No mobile number, so use Copy message, or open the link on another phone or in a private window (opening it here would sign you out as admin).')}</p>`}<div class="acts">${p.phone ? `<a class="btn wab" href="${esc(waLink(p, inviteText(p, r)))}" target="_blank" rel="noopener">${t('Send on WhatsApp')}</a>` : `<a class="btn wab" href="https://wa.me/?text=${encodeURIComponent(inviteText(p, r))}" target="_blank" rel="noopener">${t('Share on WhatsApp')}</a>`}<button class="btn" data-ad="copyinv">${t('Copy message')}</button><button class="btn" data-ad="closeinv">${t('Done')}</button></div>
    <p class="note-s" dir="ltr" style="word-break:break-all;margin-bottom:0">${esc(pinLink(p, r.loginId))}</p></div>`;
 }
 function addStaffBox() {
-  return `<div class="box"><h3>${t('Add a technician or manager')}</h3><p class="note-s" style="margin-top:0">${t('They get a link and a 6-digit PIN on WhatsApp. No email or registration needed.')}</p>
+  return `<div class="box"><h3>${t('Add a technician or manager')}</h3><p class="note-s" style="margin-top:0">${t('They get a link and a 6-digit PIN on WhatsApp. No email or registration needed.')} ${t('Leave the mobile empty to make a trial account.')}</p>
   <form id="addstaff" novalidate><div class="g2"><label class="fld"><span>${t('Full name')} <i>*</i></span><input name="name" autocomplete="off"></label><label class="fld"><span>${t('Role')}</span><select name="role"><option value="technician">${t('Technician')}</option><option value="manager">${t('Manager')}</option></select></label></div>
-  <label class="fld"><span>${t('Mobile (WhatsApp)')} <i>*</i></span><div class="phw"><select name="cc" aria-label="${t('Country code')}" dir="ltr">${ccOpts('+971')}</select><input name="phone" type="tel" inputmode="tel" dir="ltr" placeholder="50 123 4567" autocomplete="off"></div></label>
+  <label class="fld"><span>${t('Mobile (WhatsApp)')}</span><div class="phw"><select name="cc" aria-label="${t('Country code')}" dir="ltr">${ccOpts('+971')}</select><input name="phone" type="tel" inputmode="tel" dir="ltr" placeholder="50 123 4567" autocomplete="off"></div></label>
   <div class="g2"><label class="fld"><span>${t('Employee ID')}</span><input name="empId" dir="ltr" placeholder="T-001"></label><label class="fld"><span>${t('Specialty')}</span><select name="specialty">${SPECS.map(x => `<option value="${x}">${t(x)}</option>`).join('')}</select></label></div>
   <div class="err" id="aserr"></div><button class="btn pri" data-ad="addstaff" type="button">${t('Add and get PIN')}</button></form>${staffResult()}</div>`;
 }
@@ -93,7 +93,9 @@ export async function click(el, d) {
       const er = x => { document.getElementById('aserr').textContent = x; };
       f.phone = joinPhone(f.cc, f.phone); delete f.cc;
       if (!f.name) { document.querySelector('#addstaff [name=name]').classList.add('bad'); return er(t('Fill in the fields marked *') + ' — ' + t('Full name')), true; }
-      if (f.phone.replace(/\D/g, '').length < 8) { document.querySelector('#addstaff [name=phone]').classList.add('bad'); return er(t('Fill in the fields marked *') + ' — ' + t('Mobile (WhatsApp)')), true; }
+      const pd = f.phone.replace(/\D/g, '');
+      if (f.phone && pd.length < 8) { document.querySelector('#addstaff [name=phone]').classList.add('bad'); return er(t('That does not look like a mobile number. Leave it empty for a trial account.')), true; }
+      if (!pd || /^9710*$/.test(pd)) f.phone = '';
       if (f.role !== 'technician') { delete f.specialty; }
       el.disabled = true; el.textContent = t('Adding…');
       const r = await data.addStaff(f); lastStaff = { p: f, r }; C.toast(t('Added')); C.render(); return true;

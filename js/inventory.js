@@ -1,8 +1,8 @@
 // Inventory: stock (parts, fluids, consumables, tyres, batteries), suppliers, purchase orders, movements.
-import * as data from './data.js?v=202612081241';
-import { DB } from './data.js?v=202612081241';
-import { esc, fmt, when, SECTIONS, clamp, itName, secName, stockUnit } from './checklist.js?v=202612081241';
-import { t } from './i18n.js?v=202612081241';
+import * as data from './data.js?v=202612081336';
+import { DB } from './data.js?v=202612081336';
+import { esc, fmt, when, SECTIONS, clamp, itName, secName, stockUnit } from './checklist.js?v=202612081336';
+import { t } from './i18n.js?v=202612081336';
 
 let C, tab = 'stock', q = '', cat = 'all', ep = null, es = null, epo = null, arm = null, po = null;
 export const init = c => { C = c; };
