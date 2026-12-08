@@ -1,14 +1,15 @@
 // Fahas Pro app shell: login, navigation, inspection wizard, manager review, team. Arabic by default, English toggle.
-import * as data from './data.js?v=202612081444';
-import { DB, getMe, isDemo, local as LS } from './data.js?v=202612081444';
-import { esc, fmt, when, ago, jobNo, isToday, SEC, BY, ST, CHK, inType, itemsFor, secsFor, spec, ev, action, reading, summarize, scoreCol, vinInfo, newId, itName, secName, stLabel, chkLabel, unitL, stockUnit } from './checklist.js?v=202612081444';
-import { buildReport, buildBlank, deliver } from './pdf.js?v=202612081444';
-import { dashHTML } from './dashboard.js?v=202612081444';
-import * as inv from './inventory.js?v=202612081444';
-import * as adm from './admin.js?v=202612081444';
-import { BRAND } from './config.js?v=202612081444';
-import { ccOpts, joinPhone, waNum } from './phone.js?v=202612081444';
-import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js?v=202612081444';
+import * as data from './data.js?v=202612081458';
+import { DB, getMe, isDemo, local as LS } from './data.js?v=202612081458';
+import { esc, fmt, when, ago, jobNo, isToday, SEC, BY, ST, CHK, inType, itemsFor, secsFor, spec, ev, action, reading, summarize, scoreCol, vinInfo, newId, itName, secName, stLabel, chkLabel, unitL, stockUnit } from './checklist.js?v=202612081458';
+import { buildReport, buildBlank, deliver } from './pdf.js?v=202612081458';
+import { dashHTML } from './dashboard.js?v=202612081458';
+import * as inv from './inventory.js?v=202612081458';
+import * as adm from './admin.js?v=202612081458';
+import { BRAND } from './config.js?v=202612081458';
+import { MAKES, YEARS, modelsFor } from './vehicles.js?v=202612081458';
+import { ccOpts, joinPhone, waNum } from './phone.js?v=202612081458';
+import { t, lang, setLang, locale, reload as reloadLang } from './i18n.js?v=202612081458';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const toast = m => { const el = $('#toast'); el.textContent = m; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 3000); };
@@ -268,13 +269,18 @@ function wizHTML() {
   <div class="wf"><div class="wrap narrow wfi">${stepIx > 0 ? `<button data-a="prev">${t('Back')}</button>` : ''}<button class="pri" data-a="${k === 'sum' ? 'submit' : 'next'}">${next}</button></div></div>`;
 }
 const F = (p, l, a = '', req) => `<label class="fld"><span>${t(l)}${req ? ' <i>*</i>' : ''}</span><input data-f="${p}" value="${esc(g(p))}" ${a}></label>`;
+const usedCars = () => { const mk = new Set(), md = {}; Object.values(DB.insp).forEach(x => { const a = (x.vehicle.make || '').trim(), b = (x.vehicle.model || '').trim(); if (a) { mk.add(a); if (b) (md[a.toLowerCase()] = md[a.toLowerCase()] || new Set()).add(b); } }); return { mk, md }; };
+const makeOpts = () => [...new Set([...MAKES, ...usedCars().mk])].sort((a, b) => a.localeCompare(b)).map(m => `<option value="${esc(m)}">`).join('');
+const modelOpts = mk => modelsFor(mk, [...(usedCars().md[String(mk || '').trim().toLowerCase()] || [])]).map(m => `<option value="${esc(m)}">`).join('');
 function vehHTML() {
   const FUEL = ['Petrol', 'Diesel', 'Hybrid', 'Electric'];
   return `<h2>${t('Vehicle & owner')}</h2><p class="note-s">${t("Type the VIN and the year and make fill in by themselves. The owner's mobile is where the approved report goes.")}</p>
   <div class="box"><h3>${t('Inspection type')}</h3><div class="types"><button data-type="minor" class="${D.type === 'minor' ? 'on' : ''}"><b>${t('Minor')}</b><small>${t('{n} points · tyres, brakes, fluids, battery, lights', { n: itemsFor('minor').length })}</small></button><button data-type="major" class="${D.type === 'major' ? 'on' : ''}"><b>${t('Major')}</b><small>${t('{n} points · adds underbody, suspension, intervals, road test', { n: itemsFor('major').length })}</small></button></div></div>
   <div class="box"><h3>${t('Vehicle')}</h3><div class="g2">${F('vehicle.plate', 'Plate number', 'autocapitalize="characters" dir="ltr"', 1)}${F('vehicle.odo', 'Odometer (km)', 'inputmode="numeric" dir="ltr"', 1)}</div>
   ${F('vehicle.vin', 'VIN (17 characters)', 'maxlength="17" autocapitalize="characters" dir="ltr"')}
-  <div class="g2">${F('vehicle.make', 'Make')}${F('vehicle.model', 'Model')}${F('vehicle.year', 'Model year', 'inputmode="numeric" dir="ltr"')}<label class="fld"><span>${t('Fuel')}</span><select data-f="vehicle.fuel">${FUEL.map(f => `<option value="${f}" ${D.vehicle.fuel === f ? 'selected' : ''}>${t(f)}</option>`).join('')}</select></label></div></div>
+  <div class="g2">${F('vehicle.make', 'Make', 'list="dl-make" autocomplete="off" placeholder="' + t('Type or pick, e.g. Toyota') + '"')}${F('vehicle.model', 'Model', 'list="dl-model" autocomplete="off" placeholder="' + t('Type or pick') + '"')}${F('vehicle.year', 'Model year', 'list="dl-year" inputmode="numeric" maxlength="4" autocomplete="off" dir="ltr"')}<label class="fld"><span>${t('Fuel')}</span><select data-f="vehicle.fuel">${FUEL.map(f => `<option value="${f}" ${D.vehicle.fuel === f ? 'selected' : ''}>${t(f)}</option>`).join('')}</select></label></div>
+  <p class="note-s" style="margin:-4px 0 0">${t('Not in the list? Just type it.')}</p>
+  <datalist id="dl-make">${makeOpts()}</datalist><datalist id="dl-model">${modelOpts(D.vehicle.make)}</datalist><datalist id="dl-year">${YEARS.map(y => `<option value="${y}">`).join('')}</datalist></div>
   <div class="box"><h3>${t('Owner')}</h3>${F('owner.name', 'Owner name', 'autocomplete="off"', 1)}<div class="g2"><label class="fld"><span>${t('Mobile (WhatsApp)')} <i>*</i></span><div class="phw"><select data-f="owner.cc" aria-label="${t('Country code')}" dir="ltr">${ccOpts(D.owner.cc || '+971')}</select><input data-f="owner.phone" value="${esc(g('owner.phone'))}" type="tel" inputmode="tel" placeholder="50 123 4567" dir="ltr"></div></label>${F('owner.email', 'Email', 'inputmode="email" dir="ltr"')}</div>
   <label class="fld"><span>${t('Report language for the owner')}</span><select data-f="owner.lang"><option value="ar" ${D.owner.lang !== 'en' ? 'selected' : ''}>العربية</option><option value="en" ${D.owner.lang === 'en' ? 'selected' : ''}>English</option></select></label></div>`;
 }
@@ -487,6 +493,7 @@ document.addEventListener('input', e => {
   const card = el.closest('.it');
   if (el.dataset.f) {
     const [o, k] = el.dataset.f.split('.'); D[o][k] = el.value; el.classList.remove('bad');
+    if (k === 'make') { const dl = $('#dl-model'); if (dl) dl.innerHTML = modelOpts(el.value); }
     if (k === 'vin') { el.value = el.value.toUpperCase(); D.vehicle.vin = el.value; const vi = vinInfo(el.value); ['year', 'make'].forEach(f => { if (vi[f] && !D.vehicle[f]) { D.vehicle[f] = String(vi[f]); const fe = $(`[data-f="vehicle.${f}"]`); if (fe) fe.value = vi[f]; } }); }
     if (k === 'plate') { const b = $('.wt b'); if (b) b.textContent = el.value || t('New inspection'); }
     if (k === 'odo') updateHead();
